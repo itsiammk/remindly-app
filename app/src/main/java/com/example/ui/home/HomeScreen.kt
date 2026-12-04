@@ -315,7 +315,7 @@ fun HomeScreen(
                   )
                 }
                 Text(
-                  text = "${selectedIds.size} ${strings.selectedCountLabel}",
+                  text = strings.selectedCountLabel(selectedIds.size),
                   style = MaterialTheme.typography.titleMedium,
                   color = palette.textPrimary,
                 )
@@ -380,39 +380,11 @@ fun HomeScreen(
               verticalAlignment = Alignment.CenterVertically,
               horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-              // Prominent Bulk add button directly on Home screen
-              GlassSurface(
-                level = GlassLevel.BAR,
-                shape = RoundedCornerShape(8.dp),
-                tintOverlay = palette.primaryAccent,
-                accentBorder = palette.primaryAccent.copy(alpha = 0.40f),
-                onClick = onBulkAddReminder,
-                modifier = Modifier.minimumInteractiveComponentSize().testTag("bulk_add_button"),
-              ) {
-                Row(
-                  modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                  verticalAlignment = Alignment.CenterVertically,
-                  horizontalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                  Icon(
-                    imageVector = Icons.Outlined.PlaylistAdd,
-                    contentDescription = null,
-                    tint = palette.primaryAccent,
-                    modifier = Modifier.size(17.dp),
-                  )
-                  Text(
-                    text = strings.bulkAddTitle,
-                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-                    color = palette.primaryAccent,
-                  )
-                }
-              }
-
               Box {
                 GlassIconButton(
                   icon = Icons.AutoMirrored.Rounded.Sort,
                   contentDescription = stringResource(R.string.sort_label),
-                  size = 40.dp,
+                  size = 42.dp,
                   onClick = { showSortMenu = true },
                   modifier = Modifier.testTag("sort_button"),
                 )
@@ -421,7 +393,7 @@ fun HomeScreen(
                   expanded = showSortMenu,
                   onDismissRequest = { showSortMenu = false },
                   containerColor = palette.dialogSolidFallback,
-                  shape = RoundedCornerShape(8.dp),
+                  shape = RoundedCornerShape(12.dp),
                   border = BorderStroke(1.dp, palette.glassBorderBottom),
                 ) {
                   ReminderSortOption.entries.forEach { option ->
@@ -449,7 +421,7 @@ fun HomeScreen(
                 GlassIconButton(
                   icon = Icons.Outlined.Settings,
                   contentDescription = stringResource(R.string.nav_settings),
-                  size = 40.dp,
+                  size = 42.dp,
                   onClick = onOpenSettings,
                   modifier = Modifier.testTag("settings_button"),
                 )
@@ -466,7 +438,7 @@ fun HomeScreen(
         ) {
           GlassSurface(
             level = GlassLevel.BAR,
-            shape = RoundedCornerShape(8.dp),
+            shape = RoundedCornerShape(12.dp),
             modifier =
               Modifier.fillMaxWidth()
                 .padding(horizontal = 20.dp, vertical = 6.dp),
@@ -488,7 +460,7 @@ fun HomeScreen(
                   Text(
                     text = strings.searchPlaceholder,
                     style = MaterialTheme.typography.bodyLarge,
-                    color = palette.textSecondary.copy(alpha = 0.55f),
+                    color = palette.textSecondary,
                   )
                 }
                 BasicTextField(
@@ -519,7 +491,7 @@ fun HomeScreen(
           }
         }
 
-        // Category Filter Pills
+        // Category Filter Pills (full-bleed scroll so labels never clip mid-word)
         if (ready != null && (ready.totalCount > 0 || ready.selectedCategory != null)) {
           Row(
             modifier =
@@ -598,20 +570,32 @@ fun HomeScreen(
                 onClearFilters = viewModel::clearFilters,
               )
             } else {
+              val showHero =
+                heroReminder != null &&
+                  !isSelectionMode &&
+                  uiState.searchQuery.isBlank() &&
+                  uiState.selectedCategory == null
+              val listSections =
+                remember(uiState.sections, showHero, heroReminder?.id) {
+                  if (!showHero || heroReminder == null) {
+                    uiState.sections
+                  } else {
+                    uiState.sections.mapNotNull { section ->
+                      val filteredItems = section.items.filterNot { it.id == heroReminder.id }
+                      if (filteredItems.isEmpty()) null else section.copy(items = filteredItems)
+                    }
+                  }
+                }
+
               LazyColumn(
                 state = listState,
                 modifier = Modifier.fillMaxSize(),
                 contentPadding =
-                  PaddingValues(start = 20.dp, end = 20.dp, top = 6.dp, bottom = 116.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
+                  PaddingValues(start = 20.dp, end = 20.dp, top = 6.dp, bottom = 128.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
               ) {
                 // Hero "Next up" Card when unfiltered & not in selection mode
-                if (
-                  heroReminder != null &&
-                    !isSelectionMode &&
-                    uiState.searchQuery.isBlank() &&
-                    uiState.selectedCategory == null
-                ) {
+                if (showHero && heroReminder != null) {
                   item(key = "hero_next_up") {
                     HeroNextUpCard(
                       reminder = heroReminder,
@@ -621,10 +605,12 @@ fun HomeScreen(
                   }
                 }
 
-                uiState.sections.forEach { section ->
-                  stickyHeader(key = "header_${section.bucket.name}") {
+                listSections.forEach { section ->
+                  stickyHeader(key = "header_${section.sectionKey}") {
                     SectionStickyHeader(
-                      title = strings.bucketTitle(section.bucket),
+                      title =
+                        if (section.bucket == ReminderBucket.LATER) section.title
+                        else strings.bucketTitle(section.bucket),
                       count = section.items.size,
                       isToday = section.bucket == ReminderBucket.TODAY,
                       isMissed = section.bucket == ReminderBucket.MISSED,
@@ -847,21 +833,24 @@ private fun HeroNextUpCard(
   val palette = LocalRemindlyPalette.current
   val strings = LocalStrings.current
   val style = categoryStyle(reminder.category)
-  val occDate = IstDate.fromEpochMillis(reminder.nextOccurrenceEpochMillis).formatWithWeekday()
+  val todayYear = remember(nowMillis) { IstDate.today(nowMillis).year }
+  val occDate =
+    IstDate.fromEpochMillis(reminder.nextOccurrenceEpochMillis)
+      .formatCompactWithWeekday(referenceYear = todayYear)
   val occTime = IstTime.fromEpochMillis(reminder.nextOccurrenceEpochMillis).format12Hour()
   val countdown = RecurrenceCalculator.countdownLabel(reminder.nextOccurrenceEpochMillis, nowMillis)
 
   GlassSurface(
     level = GlassLevel.BAR,
-    shape = RoundedCornerShape(10.dp),
+    shape = RoundedCornerShape(16.dp),
     tintOverlay = palette.primaryAccent,
-    accentBorder = palette.primaryAccent.copy(alpha = 0.36f),
+    accentBorder = palette.primaryAccent.copy(alpha = 0.40f),
     onClick = onClick,
     modifier = Modifier.fillMaxWidth().padding(bottom = 4.dp).testTag("hero_next_up_card"),
   ) {
     Column(
-      modifier = Modifier.fillMaxWidth().padding(18.dp),
-      verticalArrangement = Arrangement.spacedBy(12.dp),
+      modifier = Modifier.fillMaxWidth().padding(16.dp),
+      verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
       Row(
         modifier = Modifier.fillMaxWidth(),
@@ -870,15 +859,15 @@ private fun HeroNextUpCard(
       ) {
         Text(
           text = strings.nextUpLabel.uppercase(),
-          style = MaterialTheme.typography.titleSmall,
+          style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
           color = palette.primaryAccent,
         )
 
         Box(
           modifier =
-            Modifier.clip(RoundedCornerShape(6.dp))
-              .background(palette.primaryAccent.copy(alpha = 0.14f))
-              .border(0.75.dp, palette.primaryAccent.copy(alpha = 0.28f), RoundedCornerShape(6.dp))
+            Modifier.clip(RoundedCornerShape(12.dp))
+              .background(palette.primaryAccent.copy(alpha = 0.16f))
+              .border(1.dp, palette.primaryAccent.copy(alpha = 0.34f), RoundedCornerShape(12.dp))
               .padding(horizontal = 10.dp, vertical = 4.dp),
         ) {
           Text(
@@ -891,25 +880,25 @@ private fun HeroNextUpCard(
 
       Row(
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(14.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
       ) {
         Box(
           modifier =
-            Modifier.size(42.dp)
-              .clip(RoundedCornerShape(8.dp))
+            Modifier.size(40.dp)
+              .clip(RoundedCornerShape(12.dp))
               .background(style.containerColor)
-              .border(0.75.dp, style.contentColor.copy(alpha = 0.25f), RoundedCornerShape(8.dp)),
+              .border(1.dp, style.contentColor.copy(alpha = 0.25f), RoundedCornerShape(12.dp)),
           contentAlignment = Alignment.Center,
         ) {
           Icon(
             imageVector = style.icon,
-            contentDescription = style.label,
+            contentDescription = strings.categoryName(reminder.category),
             tint = style.contentColor,
-            modifier = Modifier.size(21.dp),
+            modifier = Modifier.size(20.dp),
           )
         }
 
-        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
           Text(
             text = reminder.title,
             style = MaterialTheme.typography.titleLarge,
@@ -924,7 +913,7 @@ private fun HeroNextUpCard(
           Text(
             text = if (milestone != null) "$occText • $milestone" else occText,
             style = MaterialTheme.typography.bodySmall.tabular(),
-            color = palette.textSecondary.copy(alpha = 0.85f),
+            color = palette.textSecondary,
             softWrap = true,
             maxLines = Int.MAX_VALUE,
           )
@@ -943,7 +932,7 @@ private fun GlassFilterPill(
   icon: androidx.compose.ui.graphics.vector.ImageVector? = null,
 ) {
   val palette = LocalRemindlyPalette.current
-  val animSpec = tween<androidx.compose.ui.graphics.Color>(durationMillis = 180)
+  val animSpec = tween<androidx.compose.ui.graphics.Color>(durationMillis = 160)
   val borderColor by
     animateColorAsState(
       targetValue = if (selected) palette.primaryAccent.copy(alpha = 0.55f) else palette.glassBorderBottom,
@@ -958,11 +947,11 @@ private fun GlassFilterPill(
     )
   GlassSurface(
     level = if (selected) GlassLevel.BAR else GlassLevel.CARD,
-    shape = RoundedCornerShape(6.dp),
+    shape = RoundedCornerShape(12.dp),
     tintOverlay = if (selected) palette.primaryAccent else null,
     accentBorder = borderColor,
     onClick = onClick,
-    modifier = modifier.height(34.dp),
+    modifier = modifier.height(36.dp),
   ) {
     Row(
       modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
@@ -998,19 +987,16 @@ private fun SectionStickyHeader(
     when {
       isMissed -> palette.dangerColor
       isToday -> palette.primaryAccent
-      else -> palette.textSecondary.copy(alpha = 0.78f)
+      else -> palette.textSecondary
     }
   val lineColor =
     when {
-      isMissed -> palette.dangerColor.copy(alpha = 0.28f)
-      isToday -> palette.primaryAccent.copy(alpha = 0.35f)
+      isMissed -> palette.dangerColor.copy(alpha = 0.30f)
+      isToday -> palette.primaryAccent.copy(alpha = 0.36f)
       else -> palette.glassBorderBottom
     }
   Row(
-    modifier =
-      Modifier.fillMaxWidth()
-        .background(palette.background.copy(alpha = 0.90f))
-        .padding(top = 10.dp, bottom = 5.dp),
+    modifier = Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 4.dp),
     verticalAlignment = Alignment.CenterVertically,
     horizontalArrangement = Arrangement.spacedBy(8.dp),
   ) {
@@ -1023,7 +1009,7 @@ private fun SectionStickyHeader(
       text = "${title.uppercase()}  ·  $count",
       style =
         MaterialTheme.typography.titleSmall.tabular().copy(
-          fontWeight = if (isToday || isMissed) FontWeight.Bold else FontWeight.Medium,
+          fontWeight = if (isToday || isMissed) FontWeight.Bold else FontWeight.SemiBold,
         ),
       color = headerColor,
     )

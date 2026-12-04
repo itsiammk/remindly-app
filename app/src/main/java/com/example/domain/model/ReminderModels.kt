@@ -184,23 +184,21 @@ data class ReminderOffset(
   companion object {
     fun defaultOffsets(
       channel: DeliveryChannel = DeliveryChannel.NOTIFICATION,
-      includeAtTime: Boolean = false,
+      includeAtTime: Boolean = true,
       include1DayBefore: Boolean = true,
-      include4HoursBefore: Boolean = true,
-      include5MinutesBefore: Boolean = true,
-      includeFallback8Am: Boolean = true,
+      include4HoursBefore: Boolean = false,
+      include5MinutesBefore: Boolean = false,
+      includeFallback8Am: Boolean = false,
     ): List<ReminderOffset> =
       buildList {
-        if (includeAtTime) {
-          add(
-            ReminderOffset(
-              offsetType = OffsetType.MINUTES_BEFORE,
-              offsetValue = 0,
-              deliveryChannel = channel,
-              isEnabled = true,
-            )
+        add(
+          ReminderOffset(
+            offsetType = OffsetType.MINUTES_BEFORE,
+            offsetValue = 0,
+            deliveryChannel = channel,
+            isEnabled = includeAtTime,
           )
-        }
+        )
         add(
           ReminderOffset(
             offsetType = OffsetType.DAYS_BEFORE,
@@ -276,7 +274,7 @@ data class UserPreferences(
   val themeMode: AppThemeMode = AppThemeMode.SYSTEM,
   val accentPalette: AccentPalette = AccentPalette.SAGE,
   val lowPowerVisuals: Boolean = false,
-  val defaultHour: Int = 0, // 12:00 AM IST
+  val defaultHour: Int = 9, // 9:00 AM IST
   val defaultMinute: Int = 0,
   val alarmSound: AlarmSoundOption = AlarmSoundOption.MORNING_CHIME,
   val vibrationPattern: VibrationPatternOption = VibrationPatternOption.STANDARD,
@@ -285,9 +283,9 @@ data class UserPreferences(
   val defaultDeliveryChannel: DeliveryChannel = DeliveryChannel.NOTIFICATION,
   val hasCompletedOnboarding: Boolean = false,
   val defaultInclude1DayBefore: Boolean = true,
-  val defaultInclude4HoursBefore: Boolean = true,
-  val defaultInclude5MinutesBefore: Boolean = true,
-  val defaultIncludeFallback8Am: Boolean = true,
+  val defaultInclude4HoursBefore: Boolean = false,
+  val defaultInclude5MinutesBefore: Boolean = false,
+  val defaultIncludeFallback8Am: Boolean = false,
   val defaultIncludeAtTimeForTimed: Boolean = true,
   val cancelRemainingOffsetsOnDone: Boolean = true,
   val weeklyBackupReminderEnabled: Boolean = true,

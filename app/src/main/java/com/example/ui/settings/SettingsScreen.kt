@@ -2,10 +2,12 @@ package com.example.ui.settings
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.animateContentSize
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -14,6 +16,7 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
@@ -32,7 +35,6 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
@@ -42,22 +44,26 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.Alarm
 import androidx.compose.material.icons.outlined.DeleteOutline
+import androidx.compose.material.icons.outlined.FolderZip
 import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.ImportExport
+import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Language
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.MusicNote
 import androidx.compose.material.icons.outlined.NotificationsActive
 import androidx.compose.material.icons.outlined.NotificationsNone
+import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.outlined.School
 import androidx.compose.material.icons.outlined.Shield
 import androidx.compose.material.icons.outlined.TextFields
 import androidx.compose.material.icons.outlined.VerifiedUser
+import androidx.compose.material.icons.outlined.WarningAmber
 import androidx.compose.material.icons.outlined.Widgets
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.RadioButtonDefaults
@@ -74,6 +80,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
@@ -83,8 +90,11 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -150,6 +160,7 @@ fun SettingsScreen(
   val context = LocalContext.current
   val strings = LocalStrings.current
   val palette = LocalRemindlyPalette.current
+  val haptic = LocalHapticFeedback.current
   val prefs by viewModel.preferences.collectAsStateWithLifecycle()
   val deletedCount by viewModel.deletedRemindersCount.collectAsStateWithLifecycle()
   val historyCount by viewModel.historyCount.collectAsStateWithLifecycle()
@@ -160,12 +171,18 @@ fun SettingsScreen(
   var showSoundPicker by remember { mutableStateOf(false) }
   var showPinDialog by remember { mutableStateOf(false) }
   var refreshTick by remember { mutableIntStateOf(0) }
-  var reliabilityStatus by remember(refreshTick) {
-    mutableStateOf(PermissionAndOemHelper.inspectStatus(context))
-  }
+  val reliabilityStatus =
+    remember(refreshTick) { PermissionAndOemHelper.inspectStatus(context) }
   val biometricAvailable = remember(context) { AppLockManager.canUseBiometric(context) }
   var hiddenTestTapCount by remember { mutableIntStateOf(0) }
   var showHiddenTestSection by remember { mutableStateOf(false) }
+
+  // 5 collapsible sections — only Appearance expanded by default
+  var appearanceExpanded by rememberSaveable { mutableStateOf(true) }
+  var notificationsExpanded by rememberSaveable { mutableStateOf(false) }
+  var languagePrivacyExpanded by rememberSaveable { mutableStateOf(false) }
+  var backupDataExpanded by rememberSaveable { mutableStateOf(false) }
+  var aboutExpanded by rememberSaveable { mutableStateOf(false) }
 
   val soundPlayer = remember(context) { AlarmSoundPlayer(context) }
   val scrollState = rememberScrollState()
@@ -215,13 +232,12 @@ fun SettingsScreen(
           Modifier.fillMaxSize()
             .widthIn(max = 680.dp)
             .verticalScroll(scrollState)
-            .animateContentSize(spring(dampingRatio = 0.88f, stiffness = Spring.StiffnessMediumLow))
             .padding(start = 20.dp, end = 20.dp, top = 14.dp, bottom = extraBottomPadding),
-        verticalArrangement = Arrangement.spacedBy(22.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
       ) {
         // Header
         Row(
-          modifier = Modifier.fillMaxWidth(),
+          modifier = Modifier.fillMaxWidth().padding(bottom = 4.dp),
           verticalAlignment = Alignment.CenterVertically,
           horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
@@ -229,7 +245,7 @@ fun SettingsScreen(
             GlassIconButton(
               icon = Icons.AutoMirrored.Rounded.ArrowBack,
               contentDescription = strings.back,
-              size = 42.dp,
+              size = 48.dp,
               onClick = onNavigateBack,
               modifier = Modifier.testTag("settings_back_button"),
             )
@@ -241,510 +257,877 @@ fun SettingsScreen(
           )
         }
 
-        // 1. APPEARANCE — Live Miniature Theme Preview Carousel + Live ReminderCard Preview + Low Power Visuals
-        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-          SettingsSectionLabel(stringResource(R.string.settings_theme_mode))
-
-          val systemDark = isSystemInDarkTheme()
-          LazyRow(
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-            contentPadding = PaddingValues(vertical = 2.dp),
+        // Persistent top warning banner when permissions/reliability checks are incomplete
+        if (!reliabilityStatus.allCoreChecksPassed) {
+          GlassSurface(
+            level = GlassLevel.CARD,
+            shape = RoundedCornerShape(16.dp),
+            tintOverlay = palette.warningColor,
+            accentBorder = palette.warningColor.copy(alpha = 0.55f),
+            onClick = onOpenReliabilityCheck,
+            modifier = Modifier.fillMaxWidth().testTag("settings_warning_banner"),
           ) {
-            items(AppThemeMode.entries, key = { it.name }) { mode ->
-              ThemeMiniPreviewCard(
-                mode = mode,
-                selected = prefs.themeMode == mode,
-                systemDark = systemDark,
-                onClick = { viewModel.setThemeMode(mode) },
-              )
-            }
-          }
-
-          Text(
-            text = stringResource(R.string.settings_preview_title).uppercase(),
-            style = MaterialTheme.typography.labelSmall,
-            color = palette.textSecondary.copy(alpha = 0.70f),
-            modifier = Modifier.padding(top = 2.dp),
-          )
-
-          ReminderCard(
-            reminder = previewReminder,
-            bucket = ReminderBucket.TODAY,
-            nowMillis = nowMillis,
-            onClick = {},
-            onMarkDone = {},
-            onTogglePause = {},
-            onDelete = {},
-            showActionsMenu = false,
-          )
-
-          GlassSurface(level = GlassLevel.CARD) {
             Row(
               modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
               verticalAlignment = Alignment.CenterVertically,
-              horizontalArrangement = Arrangement.SpaceBetween,
+              horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-              Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
-                Text(
-                  text = strings.lowPowerVisualsTitle,
-                  style = MaterialTheme.typography.bodyLarge,
-                  color = palette.textPrimary,
-                )
-                Text(
-                  text = strings.lowPowerVisualsSubtitle,
-                  style = MaterialTheme.typography.bodySmall,
-                  color = palette.textSecondary.copy(alpha = 0.75f),
-                )
-              }
-              GlassSwitch(
-                checked = prefs.lowPowerVisuals,
-                onCheckedChange = viewModel::setLowPowerVisuals,
-                modifier = Modifier.testTag("low_power_visuals_switch"),
+              Icon(
+                imageVector = Icons.Outlined.WarningAmber,
+                contentDescription = null,
+                tint = palette.warningColor,
+                modifier = Modifier.size(22.dp),
+              )
+              Text(
+                text = strings.settingsWarningBanner,
+                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
+                color = palette.textPrimary,
+                modifier = Modifier.weight(1f),
+              )
+              GlassPillButton(
+                text = strings.fix,
+                isPrimary = true,
+                onClick = onOpenReliabilityCheck,
+                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+                modifier = Modifier.testTag("settings_warning_fix_button"),
               )
             }
           }
         }
 
-        // 1B. TYPOGRAPHY & DISPLAY SIZE (Live across entire app)
-        Column(
-          verticalArrangement = Arrangement.spacedBy(10.dp),
-          modifier = Modifier.testTag("typography_display_section"),
+        // 1. APPEARANCE (expanded by default)
+        SettingsCollapsibleSection(
+          title = strings.sectionAppearance,
+          summary = "${prefs.themeMode.label} • ${prefs.fontFamily.label} • ${prefs.displaySize.label}",
+          icon = Icons.Outlined.Palette,
+          expanded = appearanceExpanded,
+          onToggle = {
+            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+            appearanceExpanded = !appearanceExpanded
+          },
+          headerTestTag = "section_appearance",
         ) {
-          SettingsSectionLabel("${strings.fontStyleTitle} & ${strings.displaySizeTitle}")
-          GlassSurface(level = GlassLevel.CARD) {
-            Column(modifier = Modifier.fillMaxWidth()) {
-              // Font Family Picker + Live Preview
-              Column(
-                modifier = Modifier.fillMaxWidth().padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-              ) {
-                Row(
-                  verticalAlignment = Alignment.CenterVertically,
-                  horizontalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                  Icon(
-                    imageVector = Icons.Outlined.TextFields,
-                    contentDescription = null,
-                    tint = palette.primaryAccent,
-                  )
-                  Column {
-                    Text(
-                      text = strings.fontStyleTitle,
-                      style = MaterialTheme.typography.bodyLarge,
-                      color = palette.textPrimary,
-                    )
-                    Text(
-                      text = strings.fontStyleSubtitle,
-                      style = MaterialTheme.typography.bodySmall,
-                      color = palette.textSecondary.copy(alpha = 0.75f),
-                    )
-                  }
-                }
+          val systemDark = isSystemInDarkTheme()
 
-                // Live Preview Box showing English + Hindi Devanagari in active font
-                val activeFontFamily = rememberAppFontFamily(prefs.fontFamily)
-                Box(
-                  modifier =
-                    Modifier.fillMaxWidth()
-                      .clip(RoundedCornerShape(8.dp))
-                      .background(
-                        palette.cardGlassBase.copy(alpha = if (palette.isDark) 0.14f else 0.58f)
-                      )
-                      .border(1.dp, palette.glassBorderBottom, RoundedCornerShape(8.dp))
-                      .padding(horizontal = 14.dp, vertical = 12.dp)
-                      .testTag("font_live_preview_box"),
-                ) {
-                  Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text(
-                      text = "${prefs.fontFamily.label} • ${prefs.displaySize.label}",
-                      style = MaterialTheme.typography.labelSmall.copy(fontFamily = activeFontFamily),
-                      color = palette.primaryAccent,
-                    )
-                    Text(
-                      text = strings.liveFontPreviewSample,
-                      style =
-                        MaterialTheme.typography.titleMedium.copy(
-                          fontFamily = activeFontFamily,
-                          fontWeight = FontWeight.SemiBold,
-                        ),
-                      color = palette.textPrimary,
-                    )
-                    Text(
-                      text = "14 Mar 2027 • Turns 28 • Birthday",
-                      style = MaterialTheme.typography.bodySmall.tabular().copy(fontFamily = activeFontFamily),
-                      color = palette.textSecondary,
-                    )
-                  }
-                }
+          // Theme Mode Carousel (wide cards + 2-line wrap so "Monochrome Light/Dark" never clips)
+          Column(
+            modifier = Modifier.fillMaxWidth().padding(vertical = 14.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+          ) {
+            Text(
+              text = strings.themeModeTitle,
+              style = MaterialTheme.typography.titleSmall,
+              color = palette.textPrimary,
+              modifier = Modifier.padding(horizontal = 16.dp),
+            )
 
-                FlowRow(
-                  horizontalArrangement = Arrangement.spacedBy(8.dp),
-                  verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                  AppFontFamily.entries.forEach { font ->
-                    val selected = prefs.fontFamily == font
-                    val chipFontFamily = rememberAppFontFamily(font)
-                    val chipFill by
-                      animateColorAsState(
-                        targetValue =
-                          if (selected) palette.primaryAccent.copy(alpha = 0.16f)
-                          else palette.cardGlassBase.copy(alpha = if (palette.isDark) 0.10f else 0.50f),
-                        animationSpec = tween(180),
-                        label = "font_chip_fill",
-                      )
-                    val chipBorder by
-                      animateColorAsState(
-                        targetValue = if (selected) palette.primaryAccent else palette.glassBorderBottom,
-                        animationSpec = tween(180),
-                        label = "font_chip_border",
-                      )
-                    val chipText by
-                      animateColorAsState(
-                        targetValue = if (selected) palette.primaryAccent else palette.textPrimary,
-                        animationSpec = tween(180),
-                        label = "font_chip_text",
-                      )
-                    Box(
-                      modifier =
-                        Modifier.clip(RoundedCornerShape(6.dp))
-                          .background(chipFill)
-                          .border(
-                            width = 1.dp,
-                            color = chipBorder,
-                            shape = RoundedCornerShape(6.dp),
-                          )
-                          .clickable { viewModel.setFontFamily(font) }
-                          .minimumInteractiveComponentSize()
-                          .padding(horizontal = 13.dp, vertical = 8.dp)
-                          .testTag("font_family_${font.name.lowercase()}"),
-                      contentAlignment = Alignment.Center,
-                    ) {
-                      Text(
-                        text = font.label,
-                        style =
-                          MaterialTheme.typography.labelMedium.copy(
-                            fontFamily = chipFontFamily,
-                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                          ),
-                        color = chipText,
-                      )
-                    }
-                  }
-                }
-              }
-
-              GlassDivider()
-
-              // Display Size Picker (Small / Medium / Large / Extra Large)
-              Column(
-                modifier = Modifier.fillMaxWidth().padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-              ) {
-                Column {
-                  Text(
-                    text = strings.displaySizeTitle,
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = palette.textPrimary,
-                  )
-                  Text(
-                    text = strings.displaySizeSubtitle,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = palette.textSecondary.copy(alpha = 0.75f),
-                  )
-                }
-
-                Row(
-                  modifier =
-                    Modifier.fillMaxWidth()
-                      .clip(RoundedCornerShape(8.dp))
-                      .background(palette.cardGlassBase.copy(alpha = if (palette.isDark) 0.14f else 0.55f))
-                      .border(1.dp, palette.glassBorderBottom, RoundedCornerShape(8.dp))
-                      .padding(4.dp),
-                  horizontalArrangement = Arrangement.spacedBy(4.dp),
-                ) {
-                  AppDisplaySize.entries.forEach { sizeOption ->
-                    val selected = prefs.displaySize == sizeOption
-                    val segBg by
-                      animateColorAsState(
-                        targetValue = if (selected) palette.primaryAccent else Color.Transparent,
-                        animationSpec = tween(180),
-                        label = "display_seg_bg",
-                      )
-                    val segFg by
-                      animateColorAsState(
-                        targetValue = if (selected) palette.onPrimaryAccent else palette.textPrimary,
-                        animationSpec = tween(180),
-                        label = "display_seg_fg",
-                      )
-                    Box(
-                      modifier =
-                        Modifier.weight(1f)
-                          .clip(RoundedCornerShape(6.dp))
-                          .background(segBg)
-                          .clickable { viewModel.setDisplaySize(sizeOption) }
-                          .minimumInteractiveComponentSize()
-                          .padding(horizontal = 4.dp, vertical = 8.dp)
-                          .testTag("display_size_${sizeOption.name.lowercase()}"),
-                      contentAlignment = Alignment.Center,
-                    ) {
-                      Text(
-                        text = sizeOption.label,
-                        style = MaterialTheme.typography.labelMedium.copy(
-                          fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                        ),
-                        color = segFg,
-                        textAlign = TextAlign.Center,
-                      )
-                    }
-                  }
-                }
+            LazyRow(
+              horizontalArrangement = Arrangement.spacedBy(12.dp),
+              contentPadding = PaddingValues(horizontal = 16.dp, vertical = 2.dp),
+            ) {
+              items(AppThemeMode.entries, key = { it.name }) { mode ->
+                ThemeMiniPreviewCard(
+                  mode = mode,
+                  selected = prefs.themeMode == mode,
+                  systemDark = systemDark,
+                  onClick = { viewModel.setThemeMode(mode) },
+                )
               }
             }
           }
-        }
 
-        // 2. REMINDERS DEFAULTS
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-          SettingsSectionLabel("Defaults for New Reminders")
-          GlassSurface(level = GlassLevel.CARD) {
-            Column(modifier = Modifier.fillMaxWidth()) {
-              Row(
-                modifier =
-                  Modifier.fillMaxWidth()
-                    .clickable { showDefaultTimePicker = true }
-                    .minimumInteractiveComponentSize()
-                    .padding(16.dp)
-                    .testTag("default_time_row"),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-              ) {
-                Row(
-                  verticalAlignment = Alignment.CenterVertically,
-                  horizontalArrangement = Arrangement.spacedBy(12.dp),
-                  modifier = Modifier.weight(1f),
-                ) {
-                  Icon(
-                    imageVector = Icons.Outlined.Schedule,
-                    contentDescription = null,
-                    tint = palette.primaryAccent,
+          GlassDivider()
+
+          // Live Preview directly paired with Font Style & Display Size controls
+          Column(
+            modifier =
+              Modifier.fillMaxWidth()
+                .padding(16.dp)
+                .testTag("typography_display_section"),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+          ) {
+            Text(
+              text = strings.themePreviewTitle,
+              style = MaterialTheme.typography.titleSmall,
+              color = palette.textPrimary,
+            )
+
+            val activeFontFamily = rememberAppFontFamily(prefs.fontFamily)
+            Box(
+              modifier =
+                Modifier.fillMaxWidth()
+                  .clip(RoundedCornerShape(12.dp))
+                  .background(
+                    palette.cardGlassBase.copy(alpha = if (palette.isDark) 0.14f else 0.62f)
                   )
-                  Column {
-                    Text(
-                      text = "Date-only time • ${IstTime(prefs.defaultHour, prefs.defaultMinute).format12Hour()} IST",
-                      style = MaterialTheme.typography.bodyLarge.tabular(),
-                      color = palette.textPrimary,
-                    )
-                    Text(
-                      text = stringResource(R.string.settings_default_time),
-                      style = MaterialTheme.typography.bodySmall,
-                      color = palette.textSecondary.copy(alpha = 0.75f),
-                    )
-                  }
-                }
+                  .border(1.dp, palette.glassBorderBottom, RoundedCornerShape(12.dp))
+                  .padding(horizontal = 14.dp, vertical = 12.dp)
+                  .testTag("font_live_preview_box"),
+            ) {
+              Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(
-                  text = "Change",
-                  style = MaterialTheme.typography.labelLarge,
+                  text = "${prefs.fontFamily.label} • ${prefs.displaySize.label}",
+                  style = MaterialTheme.typography.labelSmall.copy(fontFamily = activeFontFamily),
                   color = palette.primaryAccent,
                 )
-              }
-
-              GlassDivider()
-
-              // Default delivery channel segmented glass pills
-              Column(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-              ) {
                 Text(
-                  text = "Default alert type",
-                  style = MaterialTheme.typography.bodyLarge,
+                  text = strings.liveFontPreviewSample,
+                  style =
+                    MaterialTheme.typography.titleMedium.copy(
+                      fontFamily = activeFontFamily,
+                      fontWeight = FontWeight.SemiBold,
+                    ),
                   color = palette.textPrimary,
                 )
-                Row(
-                  modifier =
-                    Modifier.fillMaxWidth()
-                      .clip(RoundedCornerShape(8.dp))
-                      .background(palette.cardGlassBase.copy(alpha = if (palette.isDark) 0.14f else 0.55f))
-                      .border(1.dp, palette.glassBorderBottom, RoundedCornerShape(8.dp))
-                      .padding(4.dp),
-                  horizontalArrangement = Arrangement.spacedBy(4.dp),
-                ) {
-                  listOf(
-                    Triple(DeliveryChannel.NOTIFICATION, "Notification", "default_channel_notify") to Icons.Outlined.NotificationsNone,
-                    Triple(DeliveryChannel.ALARM, "Ringing Alarm", "default_channel_alarm") to Icons.Outlined.Alarm,
-                  ).forEach { (meta, icon) ->
-                    val (ch, label, tag) = meta
-                    val selected = prefs.defaultDeliveryChannel == ch
-                    val segBg by
-                      animateColorAsState(
-                        targetValue = if (selected) palette.primaryAccent else Color.Transparent,
-                        animationSpec = tween(180),
-                        label = "channel_seg_bg",
-                      )
-                    val segFg by
-                      animateColorAsState(
-                        targetValue = if (selected) palette.onPrimaryAccent else palette.textPrimary,
-                        animationSpec = tween(180),
-                        label = "channel_seg_fg",
-                      )
-                    Row(
-                      modifier =
-                        Modifier.weight(1f)
-                          .clip(RoundedCornerShape(6.dp))
-                          .background(segBg)
-                          .clickable { viewModel.setDefaultDeliveryChannel(ch) }
-                          .minimumInteractiveComponentSize()
-                          .padding(horizontal = 10.dp, vertical = 8.dp)
-                          .testTag(tag),
-                      verticalAlignment = Alignment.CenterVertically,
-                      horizontalArrangement = Arrangement.Center,
-                    ) {
-                      Icon(
-                        imageVector = icon,
-                        contentDescription = null,
-                        tint = if (selected) palette.onPrimaryAccent else palette.textSecondary,
-                        modifier = Modifier.size(16.dp),
-                      )
-                      Spacer(modifier = Modifier.width(6.dp))
-                      Text(
-                        text = label,
-                        style = MaterialTheme.typography.labelLarge,
-                        color = segFg,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                      )
-                    }
-                  }
-                }
-              }
-
-              GlassDivider()
-
-              // Default checked offsets
-              Column(modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
                 Text(
-                  text = "Default checked offsets",
-                  style = MaterialTheme.typography.bodyLarge,
-                  color = palette.textPrimary,
-                  modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
-                )
-                DefaultOffsetCheckboxRow(
-                  label = "1 day before",
-                  checked = prefs.defaultInclude1DayBefore,
-                  onCheckedChange = viewModel::setDefaultOffset1DayBefore,
-                  testTag = "default_offset_1d",
-                )
-                DefaultOffsetCheckboxRow(
-                  label = "4 hours before",
-                  checked = prefs.defaultInclude4HoursBefore,
-                  onCheckedChange = viewModel::setDefaultOffset4HoursBefore,
-                  testTag = "default_offset_4h",
-                )
-                DefaultOffsetCheckboxRow(
-                  label = "5 minutes before",
-                  checked = prefs.defaultInclude5MinutesBefore,
-                  onCheckedChange = viewModel::setDefaultOffset5MinutesBefore,
-                  testTag = "default_offset_5m",
-                )
-                DefaultOffsetCheckboxRow(
-                  label = "At reminder time (when specific time is set)",
-                  checked = prefs.defaultIncludeAtTimeForTimed,
-                  onCheckedChange = viewModel::setDefaultAtTimeForTimed,
-                  testTag = "default_offset_at_time",
-                )
-                DefaultOffsetCheckboxRow(
-                  label = "8:00 AM fallback on the day",
-                  checked = prefs.defaultIncludeFallback8Am,
-                  onCheckedChange = viewModel::setDefaultOffsetFallback8Am,
-                  testTag = "default_offset_fallback",
+                  text = "Mon, 7 Dec • Turns 28 • In 20 days",
+                  style =
+                    MaterialTheme.typography.bodySmall.tabular().copy(fontFamily = activeFontFamily),
+                  color = palette.textSecondary,
                 )
               }
+            }
 
-              GlassDivider()
+            ReminderCard(
+              reminder = previewReminder,
+              bucket = ReminderBucket.TODAY,
+              nowMillis = nowMillis,
+              onClick = {},
+              onMarkDone = {},
+              onTogglePause = {},
+              onDelete = {},
+              showActionsMenu = false,
+            )
 
+            // Font Style Picker
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
               Row(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
               ) {
-                Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+                Icon(
+                  imageVector = Icons.Outlined.TextFields,
+                  contentDescription = null,
+                  tint = palette.primaryAccent,
+                )
+                Column {
                   Text(
-                    text = "Cancel remaining alerts when Done",
+                    text = strings.fontStyleTitle,
                     style = MaterialTheme.typography.bodyLarge,
                     color = palette.textPrimary,
                   )
                   Text(
-                    text = "Stop later offsets for this occurrence once marked Done",
+                    text = strings.fontStyleSubtitle,
                     style = MaterialTheme.typography.bodySmall,
-                    color = palette.textSecondary.copy(alpha = 0.75f),
+                    color = palette.textSecondary,
                   )
                 }
-                GlassSwitch(
-                  checked = prefs.cancelRemainingOffsetsOnDone,
-                  onCheckedChange = viewModel::setCancelRemainingOffsetsOnDone,
-                  modifier = Modifier.testTag("cancel_offsets_on_done_switch"),
+              }
+
+              FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+              ) {
+                AppFontFamily.entries.forEach { font ->
+                  val selected = prefs.fontFamily == font
+                  val chipFontFamily = rememberAppFontFamily(font)
+                  val chipFill by
+                    animateColorAsState(
+                      targetValue =
+                        if (selected) palette.primaryAccent.copy(alpha = 0.16f)
+                        else palette.cardGlassBase.copy(alpha = if (palette.isDark) 0.10f else 0.50f),
+                      animationSpec = tween(160),
+                      label = "font_chip_fill",
+                    )
+                  val chipBorder by
+                    animateColorAsState(
+                      targetValue = if (selected) palette.primaryAccent else palette.glassBorderBottom,
+                      animationSpec = tween(160),
+                      label = "font_chip_border",
+                    )
+                  val chipText by
+                    animateColorAsState(
+                      targetValue = if (selected) palette.primaryAccent else palette.textPrimary,
+                      animationSpec = tween(160),
+                      label = "font_chip_text",
+                    )
+                  Box(
+                    modifier =
+                      Modifier.clip(RoundedCornerShape(12.dp))
+                        .background(chipFill)
+                        .border(1.dp, chipBorder, RoundedCornerShape(12.dp))
+                        .clickable {
+                          haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                          viewModel.setFontFamily(font)
+                        }
+                        .minimumInteractiveComponentSize()
+                        .padding(horizontal = 14.dp, vertical = 10.dp)
+                        .testTag("font_family_${font.name.lowercase()}"),
+                    contentAlignment = Alignment.Center,
+                  ) {
+                    Text(
+                      text = font.label,
+                      style =
+                        MaterialTheme.typography.labelMedium.copy(
+                          fontFamily = chipFontFamily,
+                          fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                        ),
+                      color = chipText,
+                      maxLines = 1,
+                    )
+                  }
+                }
+              }
+            }
+
+            // Display Size Picker using FlowRow so "Extra Large" never wraps inside a cramped slot or clips
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+              Column {
+                Text(
+                  text = strings.displaySizeTitle,
+                  style = MaterialTheme.typography.bodyLarge,
+                  color = palette.textPrimary,
+                )
+                Text(
+                  text = strings.displaySizeSubtitle,
+                  style = MaterialTheme.typography.bodySmall,
+                  color = palette.textSecondary,
                 )
               }
+
+              FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+              ) {
+                AppDisplaySize.entries.forEach { sizeOption ->
+                  val selected = prefs.displaySize == sizeOption
+                  val pillBg by
+                    animateColorAsState(
+                      targetValue =
+                        if (selected) palette.primaryAccent
+                        else palette.cardGlassBase.copy(alpha = if (palette.isDark) 0.12f else 0.52f),
+                      animationSpec = tween(160),
+                      label = "display_pill_bg",
+                    )
+                  val pillBorder by
+                    animateColorAsState(
+                      targetValue = if (selected) palette.primaryAccent else palette.glassBorderBottom,
+                      animationSpec = tween(160),
+                      label = "display_pill_border",
+                    )
+                  val pillFg by
+                    animateColorAsState(
+                      targetValue = if (selected) palette.onPrimaryAccent else palette.textPrimary,
+                      animationSpec = tween(160),
+                      label = "display_pill_fg",
+                    )
+                  Box(
+                    modifier =
+                      Modifier.clip(RoundedCornerShape(12.dp))
+                        .background(pillBg)
+                        .border(1.dp, pillBorder, RoundedCornerShape(12.dp))
+                        .clickable {
+                          haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                          viewModel.setDisplaySize(sizeOption)
+                        }
+                        .minimumInteractiveComponentSize()
+                        .padding(horizontal = 14.dp, vertical = 10.dp)
+                        .testTag("display_size_${sizeOption.name.lowercase()}"),
+                    contentAlignment = Alignment.Center,
+                  ) {
+                    Text(
+                      text = sizeOption.label,
+                      style =
+                        MaterialTheme.typography.labelMedium.copy(
+                          fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                        ),
+                      color = pillFg,
+                      maxLines = 1,
+                    )
+                  }
+                }
+              }
+            }
+          }
+
+          GlassDivider()
+
+          // Low power visuals
+          Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+          ) {
+            Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+              Text(
+                text = strings.lowPowerVisualsTitle,
+                style = MaterialTheme.typography.bodyLarge,
+                color = palette.textPrimary,
+              )
+              Text(
+                text = strings.lowPowerVisualsSubtitle,
+                style = MaterialTheme.typography.bodySmall,
+                color = palette.textSecondary,
+              )
+            }
+            GlassSwitch(
+              checked = prefs.lowPowerVisuals,
+              onCheckedChange = viewModel::setLowPowerVisuals,
+              modifier = Modifier.testTag("low_power_visuals_switch"),
+            )
+          }
+
+          GlassDivider()
+
+          // Home Screen Widget row
+          Row(
+            modifier = Modifier.fillMaxWidth().padding(16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+          ) {
+            Icon(
+              imageVector = Icons.Outlined.Widgets,
+              contentDescription = null,
+              tint = palette.primaryAccent,
+            )
+            Column(modifier = Modifier.weight(1f)) {
+              Text(
+                text = strings.homeWidgetTitle,
+                style = MaterialTheme.typography.bodyLarge,
+                color = palette.textPrimary,
+              )
+              Text(
+                text = strings.homeWidgetSubtitle,
+                style = MaterialTheme.typography.bodySmall,
+                color = palette.textSecondary,
+              )
+            }
+            TextButton(
+              onClick = {
+                RemindlyWidgetUpdater.requestUpdate(context)
+                val pinned = RemindlyWidgetUpdater.requestPin(context)
+                scope.launch {
+                  snackbarHostState.showSnackbar(
+                    if (pinned) strings.widgetPinRequested else strings.widgetPinUnsupported
+                  )
+                }
+              },
+              modifier = Modifier.minimumInteractiveComponentSize().testTag("pin_widget_button"),
+            ) {
+              Text(strings.pinWidgetButton, color = palette.primaryAccent)
             }
           }
         }
 
-        // 3. ALARMS & RELIABILITY
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-          SettingsSectionLabel("Alarms & Reliability")
-          GlassSurface(level = GlassLevel.CARD) {
-            Column(modifier = Modifier.fillMaxWidth()) {
-              Row(
-                modifier =
-                  Modifier.fillMaxWidth()
-                    .clickable { showSoundPicker = true }
-                    .minimumInteractiveComponentSize()
-                    .padding(horizontal = 16.dp, vertical = 14.dp)
-                    .testTag("alarm_sound_row"),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-              ) {
-                Row(
-                  verticalAlignment = Alignment.CenterVertically,
-                  horizontalArrangement = Arrangement.spacedBy(12.dp),
-                  modifier = Modifier.weight(1f),
-                ) {
-                  Icon(
-                    imageVector = Icons.Outlined.MusicNote,
-                    contentDescription = null,
-                    tint = palette.primaryAccent,
-                  )
-                  Column {
-                    Text(
-                      text = "Alarm ringtone",
-                      style = MaterialTheme.typography.bodyLarge,
-                      color = palette.textPrimary,
-                    )
-                    Text(
-                      text = "${prefs.alarmSound.label} • ${prefs.alarmSound.subtitle}",
-                      style = MaterialTheme.typography.bodySmall,
-                      color = palette.textSecondary.copy(alpha = 0.75f),
-                    )
-                  }
-                }
-                GlassIconButton(
-                  icon = Icons.Rounded.PlayArrow,
-                  contentDescription = "Preview alarm sound",
-                  size = 40.dp,
-                  tint = palette.primaryAccent,
-                  onClick = { soundPlayer.preview(prefs.alarmSound, prefs.vibrationPattern, scope) },
-                  modifier = Modifier.testTag("preview_sound_button"),
+        // 2. NOTIFICATIONS & ALARMS
+        SettingsCollapsibleSection(
+          title = strings.sectionNotificationsAlarms,
+          summary =
+            "${IstTime(prefs.defaultHour, prefs.defaultMinute).format12Hour()} IST • ${
+              if (prefs.defaultDeliveryChannel == DeliveryChannel.ALARM) strings.alarmLabel else strings.notifyLabel
+            }",
+          icon = Icons.Outlined.NotificationsActive,
+          expanded = notificationsExpanded,
+          onToggle = {
+            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+            notificationsExpanded = !notificationsExpanded
+          },
+          headerTestTag = "section_notifications_alarms",
+        ) {
+          // Date-only default time
+          Row(
+            modifier =
+              Modifier.fillMaxWidth()
+                .clickable { showDefaultTimePicker = true }
+                .minimumInteractiveComponentSize()
+                .padding(16.dp)
+                .testTag("default_time_row"),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+          ) {
+            Row(
+              verticalAlignment = Alignment.CenterVertically,
+              horizontalArrangement = Arrangement.spacedBy(12.dp),
+              modifier = Modifier.weight(1f),
+            ) {
+              Icon(
+                imageVector = Icons.Outlined.Schedule,
+                contentDescription = null,
+                tint = palette.primaryAccent,
+              )
+              Column {
+                Text(
+                  text = "Date-only time • ${IstTime(prefs.defaultHour, prefs.defaultMinute).format12Hour()} IST",
+                  style = MaterialTheme.typography.bodyLarge.tabular(),
+                  color = palette.textPrimary,
+                )
+                Text(
+                  text = stringResource(R.string.settings_default_time),
+                  style = MaterialTheme.typography.bodySmall,
+                  color = palette.textSecondary,
                 )
               }
+            }
+            Text(
+              text = strings.tapToCustomize,
+              style = MaterialTheme.typography.labelLarge,
+              color = palette.primaryAccent,
+            )
+          }
 
+          GlassDivider()
+
+          // Default delivery channel
+          Column(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+          ) {
+            Text(
+              text = "Default alert type",
+              style = MaterialTheme.typography.bodyLarge,
+              color = palette.textPrimary,
+            )
+            Row(
+              modifier =
+                Modifier.fillMaxWidth()
+                  .clip(RoundedCornerShape(12.dp))
+                  .background(palette.cardGlassBase.copy(alpha = if (palette.isDark) 0.14f else 0.55f))
+                  .border(1.dp, palette.glassBorderBottom, RoundedCornerShape(12.dp))
+                  .padding(4.dp),
+              horizontalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+              listOf(
+                Triple(DeliveryChannel.NOTIFICATION, "Notification", "default_channel_notify") to Icons.Outlined.NotificationsNone,
+                Triple(DeliveryChannel.ALARM, "Ringing Alarm", "default_channel_alarm") to Icons.Outlined.Alarm,
+              ).forEach { (meta, icon) ->
+                val (ch, label, tag) = meta
+                val selected = prefs.defaultDeliveryChannel == ch
+                val segBg by
+                  animateColorAsState(
+                    targetValue = if (selected) palette.primaryAccent else Color.Transparent,
+                    animationSpec = tween(160),
+                    label = "channel_seg_bg",
+                  )
+                val segFg by
+                  animateColorAsState(
+                    targetValue = if (selected) palette.onPrimaryAccent else palette.textPrimary,
+                    animationSpec = tween(160),
+                    label = "channel_seg_fg",
+                  )
+                Row(
+                  modifier =
+                    Modifier.weight(1f)
+                      .clip(RoundedCornerShape(10.dp))
+                      .background(segBg)
+                      .clickable { viewModel.setDefaultDeliveryChannel(ch) }
+                      .minimumInteractiveComponentSize()
+                      .padding(horizontal = 10.dp, vertical = 8.dp)
+                      .testTag(tag),
+                  verticalAlignment = Alignment.CenterVertically,
+                  horizontalArrangement = Arrangement.Center,
+                ) {
+                  Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = if (selected) palette.onPrimaryAccent else palette.textSecondary,
+                    modifier = Modifier.size(16.dp),
+                  )
+                  Spacer(modifier = Modifier.width(6.dp))
+                  Text(
+                    text = label,
+                    style = MaterialTheme.typography.labelLarge,
+                    color = segFg,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                  )
+                }
+              }
+            }
+          }
+
+          GlassDivider()
+
+          // Default checked offsets
+          Column(modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
+            Text(
+              text = "Default alerts for new reminders",
+              style = MaterialTheme.typography.bodyLarge,
+              color = palette.textPrimary,
+              modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
+            )
+            DefaultOffsetCheckboxRow(
+              label = "On the day at reminder time",
+              checked = prefs.defaultIncludeAtTimeForTimed,
+              onCheckedChange = viewModel::setDefaultAtTimeForTimed,
+              testTag = "default_offset_at_time",
+            )
+            DefaultOffsetCheckboxRow(
+              label = "1 day before",
+              checked = prefs.defaultInclude1DayBefore,
+              onCheckedChange = viewModel::setDefaultOffset1DayBefore,
+              testTag = "default_offset_1d",
+            )
+            DefaultOffsetCheckboxRow(
+              label = "4 hours before",
+              checked = prefs.defaultInclude4HoursBefore,
+              onCheckedChange = viewModel::setDefaultOffset4HoursBefore,
+              testTag = "default_offset_4h",
+            )
+            DefaultOffsetCheckboxRow(
+              label = "5 minutes before",
+              checked = prefs.defaultInclude5MinutesBefore,
+              onCheckedChange = viewModel::setDefaultOffset5MinutesBefore,
+              testTag = "default_offset_5m",
+            )
+            DefaultOffsetCheckboxRow(
+              label = "8:00 AM fallback on the day",
+              checked = prefs.defaultIncludeFallback8Am,
+              onCheckedChange = viewModel::setDefaultOffsetFallback8Am,
+              testTag = "default_offset_fallback",
+            )
+          }
+
+          GlassDivider()
+
+          Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+          ) {
+            Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+              Text(
+                text = "Cancel remaining alerts when Done",
+                style = MaterialTheme.typography.bodyLarge,
+                color = palette.textPrimary,
+              )
+              Text(
+                text = "Stop later offsets for this occurrence once marked Done",
+                style = MaterialTheme.typography.bodySmall,
+                color = palette.textSecondary,
+              )
+            }
+            GlassSwitch(
+              checked = prefs.cancelRemainingOffsetsOnDone,
+              onCheckedChange = viewModel::setCancelRemainingOffsetsOnDone,
+              modifier = Modifier.testTag("cancel_offsets_on_done_switch"),
+            )
+          }
+
+          GlassDivider()
+
+          // Alarm ringtone + preview
+          Row(
+            modifier =
+              Modifier.fillMaxWidth()
+                .clickable { showSoundPicker = true }
+                .minimumInteractiveComponentSize()
+                .padding(horizontal = 16.dp, vertical = 14.dp)
+                .testTag("alarm_sound_row"),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+          ) {
+            Row(
+              verticalAlignment = Alignment.CenterVertically,
+              horizontalArrangement = Arrangement.spacedBy(12.dp),
+              modifier = Modifier.weight(1f),
+            ) {
+              Icon(
+                imageVector = Icons.Outlined.MusicNote,
+                contentDescription = null,
+                tint = palette.primaryAccent,
+              )
+              Column {
+                Text(
+                  text = strings.alarmRingtoneLabel,
+                  style = MaterialTheme.typography.bodyLarge,
+                  color = palette.textPrimary,
+                )
+                Text(
+                  text = "${prefs.alarmSound.label} • ${prefs.alarmSound.subtitle}",
+                  style = MaterialTheme.typography.bodySmall,
+                  color = palette.textSecondary,
+                )
+              }
+            }
+            GlassIconButton(
+              icon = Icons.Rounded.PlayArrow,
+              contentDescription = "Preview alarm sound",
+              size = 48.dp,
+              tint = palette.primaryAccent,
+              onClick = { soundPlayer.preview(prefs.alarmSound, prefs.vibrationPattern, scope) },
+              modifier = Modifier.testTag("preview_sound_button"),
+            )
+          }
+
+          GlassDivider()
+
+          // Vibration pattern
+          Column(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+          ) {
+            Text(
+              text = strings.vibrationPatternLabel,
+              style = MaterialTheme.typography.bodyLarge,
+              color = palette.textPrimary,
+            )
+            FlowRow(
+              horizontalArrangement = Arrangement.spacedBy(8.dp),
+              verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+              VibrationPatternOption.entries.forEach { option ->
+                GlassChoiceChip(
+                  label = option.label,
+                  selected = prefs.vibrationPattern == option,
+                  onClick = { viewModel.setVibrationPattern(option) },
+                  modifier = Modifier.testTag("vibration_${option.name.lowercase()}"),
+                )
+              }
+            }
+          }
+
+          GlassDivider()
+
+          // Snooze duration (FlowRow prevents overflow/clipping at large fonts)
+          Column(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+          ) {
+            Text(
+              text = strings.snoozeDurationLabel,
+              style = MaterialTheme.typography.bodyLarge,
+              color = palette.textPrimary,
+            )
+            FlowRow(
+              horizontalArrangement = Arrangement.spacedBy(8.dp),
+              verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+              listOf(5, 10, 15, 30).forEach { mins ->
+                GlassChoiceChip(
+                  label = "$mins min",
+                  selected = prefs.snoozeDurationMinutes == mins,
+                  onClick = { viewModel.setSnoozeDurationMinutes(mins) },
+                  modifier = Modifier.testTag("snooze_${mins}m"),
+                )
+              }
+            }
+          }
+
+          GlassDivider()
+
+          // Bypass Do Not Disturb
+          Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+          ) {
+            Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+              Text(
+                text = strings.bypassDndLabel,
+                style = MaterialTheme.typography.bodyLarge,
+                color = palette.textPrimary,
+              )
+              Text(
+                text =
+                  if (reliabilityStatus.dndBypassGranted)
+                    "Granted by system • alarms ring during DND"
+                  else "Tap switch to grant Do Not Disturb access",
+                style = MaterialTheme.typography.bodySmall,
+                color = palette.textSecondary,
+              )
+            }
+            GlassSwitch(
+              checked = prefs.alarmBypassDnd,
+              onCheckedChange = { checked ->
+                viewModel.setAlarmBypassDnd(checked)
+                if (checked && !PermissionAndOemHelper.isDndPolicyGranted(context)) {
+                  PermissionAndOemHelper.openDndAccessSettings(context)
+                }
+              },
+              modifier = Modifier.testTag("bypass_dnd_switch"),
+            )
+          }
+
+          GlassDivider()
+
+          SettingsNavigationRow(
+            icon = Icons.Outlined.VerifiedUser,
+            iconTint =
+              if (reliabilityStatus.allCoreChecksPassed) palette.primaryAccent
+              else palette.dangerColor,
+            title = strings.reliabilityRowTitle,
+            subtitle =
+              if (reliabilityStatus.allCoreChecksPassed)
+                "Core permissions OK • View ${reliabilityStatus.manufacturerLabel} guide"
+              else "Action needed for reliable alarms & battery setup",
+            onClick = onOpenReliabilityCheck,
+            modifier = Modifier.testTag("settings_reliability_row"),
+          )
+        }
+
+        // 3. LANGUAGE & PRIVACY
+        SettingsCollapsibleSection(
+          title = strings.sectionLanguagePrivacy,
+          summary = "${prefs.appLanguage.nativeLabel} • ${if (prefs.appLockEnabled) "PIN Locked" else "Unlocked"}",
+          icon = Icons.Outlined.Shield,
+          expanded = languagePrivacyExpanded,
+          onToggle = {
+            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+            languagePrivacyExpanded = !languagePrivacyExpanded
+          },
+          headerTestTag = "section_language_privacy",
+        ) {
+          Column(
+            modifier = Modifier.fillMaxWidth().padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+          ) {
+            Row(
+              verticalAlignment = Alignment.CenterVertically,
+              horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+              Icon(
+                imageVector = Icons.Outlined.Language,
+                contentDescription = null,
+                tint = palette.primaryAccent,
+              )
+              Column {
+                Text(
+                  text = strings.languageLabel,
+                  style = MaterialTheme.typography.bodyLarge,
+                  color = palette.textPrimary,
+                )
+                Text(
+                  text = strings.languageSubtitle,
+                  style = MaterialTheme.typography.bodySmall,
+                  color = palette.textSecondary,
+                )
+              }
+            }
+            Row(
+              modifier =
+                Modifier.fillMaxWidth()
+                  .clip(RoundedCornerShape(12.dp))
+                  .background(palette.cardGlassBase.copy(alpha = if (palette.isDark) 0.14f else 0.55f))
+                  .border(1.dp, palette.glassBorderBottom, RoundedCornerShape(12.dp))
+                  .padding(4.dp),
+              horizontalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+              AppLanguage.entries.forEach { language ->
+                val selected = prefs.appLanguage == language
+                val segBg by
+                  animateColorAsState(
+                    targetValue = if (selected) palette.primaryAccent else Color.Transparent,
+                    animationSpec = tween(160),
+                    label = "lang_seg_bg",
+                  )
+                val segFg by
+                  animateColorAsState(
+                    targetValue = if (selected) palette.onPrimaryAccent else palette.textPrimary,
+                    animationSpec = tween(160),
+                    label = "lang_seg_fg",
+                  )
+                Box(
+                  modifier =
+                    Modifier.weight(1f)
+                      .clip(RoundedCornerShape(10.dp))
+                      .background(segBg)
+                      .clickable { viewModel.setAppLanguage(language) }
+                      .minimumInteractiveComponentSize()
+                      .padding(vertical = 8.dp)
+                      .testTag("language_${language.tag}"),
+                  contentAlignment = Alignment.Center,
+                ) {
+                  Text(
+                    text = language.nativeLabel,
+                    style = MaterialTheme.typography.labelLarge,
+                    color = segFg,
+                  )
+                }
+              }
+            }
+          }
+
+          GlassDivider()
+
+          Row(
+            modifier =
+              Modifier.fillMaxWidth()
+                .clickable { showPinDialog = true }
+                .minimumInteractiveComponentSize()
+                .padding(horizontal = 16.dp, vertical = 12.dp)
+                .testTag("settings_app_lock_row"),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+          ) {
+            Row(
+              verticalAlignment = Alignment.CenterVertically,
+              horizontalArrangement = Arrangement.spacedBy(12.dp),
+              modifier = Modifier.weight(1f),
+            ) {
+              Icon(
+                imageVector = Icons.Outlined.Shield,
+                contentDescription = null,
+                tint = palette.primaryAccent,
+              )
+              Column {
+                Text(
+                  text = strings.appLockLabel,
+                  style = MaterialTheme.typography.bodyLarge,
+                  color = palette.textPrimary,
+                )
+                Text(
+                  text =
+                    if (prefs.appLockEnabled)
+                      strings.appLockEnabledSubtitle(prefs.appLockUseBiometric && biometricAvailable)
+                    else strings.appLockDisabledSubtitle,
+                  style = MaterialTheme.typography.bodySmall,
+                  color = palette.textSecondary,
+                )
+              }
+            }
+            GlassSwitch(
+              checked = prefs.appLockEnabled,
+              onCheckedChange = { checked ->
+                if (checked) {
+                  showPinDialog = true
+                } else {
+                  viewModel.disableAppLock()
+                }
+              },
+              modifier = Modifier.testTag("app_lock_switch"),
+            )
+          }
+
+          AnimatedVisibility(visible = prefs.appLockEnabled) {
+            Column(modifier = Modifier.fillMaxWidth()) {
               GlassDivider()
+              if (biometricAvailable) {
+                Row(
+                  modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
+                  verticalAlignment = Alignment.CenterVertically,
+                  horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                  Text(
+                    text = strings.useFingerprintFace,
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = palette.textPrimary,
+                    modifier = Modifier.weight(1f),
+                  )
+                  GlassSwitch(
+                    checked = prefs.appLockUseBiometric,
+                    onCheckedChange = viewModel::setAppLockUseBiometric,
+                    modifier = Modifier.testTag("app_lock_biometric_switch"),
+                  )
+                }
+                GlassDivider()
+              }
 
               Column(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
               ) {
                 Text(
-                  text = "Vibration pattern",
+                  text = strings.lockTimeoutLabel,
                   style = MaterialTheme.typography.bodyLarge,
                   color = palette.textPrimary,
                 )
@@ -752,420 +1135,143 @@ fun SettingsScreen(
                   horizontalArrangement = Arrangement.spacedBy(8.dp),
                   verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                  VibrationPatternOption.entries.forEach { option ->
+                  listOf(
+                    0 to strings.lockTimeoutImmediate,
+                    60 to strings.lockTimeout1Min,
+                    300 to strings.lockTimeout5Min,
+                  ).forEach { (secs, label) ->
                     GlassChoiceChip(
-                      label = option.label,
-                      selected = prefs.vibrationPattern == option,
-                      onClick = { viewModel.setVibrationPattern(option) },
-                      modifier = Modifier.testTag("vibration_${option.name.lowercase()}"),
+                      label = label,
+                      selected = prefs.appLockTimeoutSeconds == secs,
+                      onClick = { viewModel.setAppLockTimeoutSeconds(secs) },
+                      modifier = Modifier.testTag("lock_timeout_$secs"),
                     )
                   }
-                }
-              }
-
-              GlassDivider()
-
-              Column(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-              ) {
-                Text(
-                  text = "Snooze duration",
-                  style = MaterialTheme.typography.bodyLarge,
-                  color = palette.textPrimary,
-                )
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                  listOf(5, 10, 15, 30).forEach { mins ->
-                    GlassChoiceChip(
-                      label = "$mins min",
-                      selected = prefs.snoozeDurationMinutes == mins,
-                      onClick = { viewModel.setSnoozeDurationMinutes(mins) },
-                      modifier = Modifier.testTag("snooze_${mins}m"),
-                    )
-                  }
-                }
-              }
-
-              GlassDivider()
-
-              Row(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-              ) {
-                Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
-                  Text(
-                    text = "Alarms bypass Do Not Disturb",
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = palette.textPrimary,
-                  )
-                  Text(
-                    text =
-                      if (reliabilityStatus.dndBypassGranted)
-                        "Granted by system • alarms ring during DND"
-                      else "Tap switch to grant Do Not Disturb access",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = palette.textSecondary.copy(alpha = 0.75f),
-                  )
-                }
-                GlassSwitch(
-                  checked = prefs.alarmBypassDnd,
-                  onCheckedChange = { checked ->
-                    viewModel.setAlarmBypassDnd(checked)
-                    if (checked && !PermissionAndOemHelper.isDndPolicyGranted(context)) {
-                      PermissionAndOemHelper.openDndAccessSettings(context)
-                    }
-                  },
-                  modifier = Modifier.testTag("bypass_dnd_switch"),
-                )
-              }
-
-              GlassDivider()
-
-              SettingsNavigationRow(
-                icon = Icons.Outlined.VerifiedUser,
-                iconTint =
-                  if (reliabilityStatus.allCoreChecksPassed) palette.primaryAccent
-                  else palette.dangerColor,
-                title = "Reliability Check & Phone Setup",
-                subtitle =
-                  if (reliabilityStatus.allCoreChecksPassed)
-                    "Core permissions OK • View ${reliabilityStatus.manufacturerLabel} guide"
-                  else "Action needed for reliable alarms & battery setup",
-                onClick = onOpenReliabilityCheck,
-                modifier = Modifier.testTag("settings_reliability_row"),
-              )
-            }
-          }
-        }
-
-        // 4. LANGUAGE, SECURITY & WIDGET
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-          SettingsSectionLabel(strings.sectionSecurityAndLanguage)
-          GlassSurface(level = GlassLevel.CARD) {
-            Column(modifier = Modifier.fillMaxWidth()) {
-              Column(
-                modifier = Modifier.fillMaxWidth().padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-              ) {
-                Row(
-                  verticalAlignment = Alignment.CenterVertically,
-                  horizontalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                  Icon(
-                    imageVector = Icons.Outlined.Language,
-                    contentDescription = null,
-                    tint = palette.primaryAccent,
-                  )
-                  Column {
-                    Text(
-                      text = strings.languageLabel,
-                      style = MaterialTheme.typography.bodyLarge,
-                      color = palette.textPrimary,
-                    )
-                    Text(
-                      text = strings.languageSubtitle,
-                      style = MaterialTheme.typography.bodySmall,
-                      color = palette.textSecondary.copy(alpha = 0.75f),
-                    )
-                  }
-                }
-                Row(
-                  modifier =
-                    Modifier.fillMaxWidth()
-                      .clip(RoundedCornerShape(8.dp))
-                      .background(palette.cardGlassBase.copy(alpha = if (palette.isDark) 0.14f else 0.55f))
-                      .border(1.dp, palette.glassBorderBottom, RoundedCornerShape(8.dp))
-                      .padding(4.dp),
-                  horizontalArrangement = Arrangement.spacedBy(4.dp),
-                ) {
-                  AppLanguage.entries.forEach { language ->
-                    val selected = prefs.appLanguage == language
-                    val segBg by
-                      animateColorAsState(
-                        targetValue = if (selected) palette.primaryAccent else Color.Transparent,
-                        animationSpec = tween(180),
-                        label = "lang_seg_bg",
-                      )
-                    val segFg by
-                      animateColorAsState(
-                        targetValue = if (selected) palette.onPrimaryAccent else palette.textPrimary,
-                        animationSpec = tween(180),
-                        label = "lang_seg_fg",
-                      )
-                    Box(
-                      modifier =
-                        Modifier.weight(1f)
-                          .clip(RoundedCornerShape(6.dp))
-                          .background(segBg)
-                          .clickable { viewModel.setAppLanguage(language) }
-                          .minimumInteractiveComponentSize()
-                          .padding(vertical = 8.dp)
-                          .testTag("language_${language.tag}"),
-                      contentAlignment = Alignment.Center,
-                    ) {
-                      Text(
-                        text = language.nativeLabel,
-                        style = MaterialTheme.typography.labelLarge,
-                        color = segFg,
-                      )
-                    }
-                  }
-                }
-              }
-
-              GlassDivider()
-
-              Row(
-                modifier =
-                  Modifier.fillMaxWidth()
-                    .clickable { showPinDialog = true }
-                    .minimumInteractiveComponentSize()
-                    .padding(horizontal = 16.dp, vertical = 12.dp)
-                    .testTag("settings_app_lock_row"),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-              ) {
-                Row(
-                  verticalAlignment = Alignment.CenterVertically,
-                  horizontalArrangement = Arrangement.spacedBy(12.dp),
-                  modifier = Modifier.weight(1f),
-                ) {
-                  Icon(
-                    imageVector = Icons.Outlined.Shield,
-                    contentDescription = null,
-                    tint = palette.primaryAccent,
-                  )
-                  Column {
-                    Text(
-                      text = strings.appLockLabel,
-                      style = MaterialTheme.typography.bodyLarge,
-                      color = palette.textPrimary,
-                    )
-                    Text(
-                      text =
-                        if (prefs.appLockEnabled)
-                          strings.appLockEnabledSubtitle(prefs.appLockUseBiometric && biometricAvailable)
-                        else strings.appLockDisabledSubtitle,
-                      style = MaterialTheme.typography.bodySmall,
-                      color = palette.textSecondary.copy(alpha = 0.75f),
-                    )
-                  }
-                }
-                GlassSwitch(
-                  checked = prefs.appLockEnabled,
-                  onCheckedChange = { checked ->
-                    if (checked) {
-                      showPinDialog = true
-                    } else {
-                      viewModel.disableAppLock()
-                    }
-                  },
-                  modifier = Modifier.testTag("app_lock_switch"),
-                )
-              }
-
-              AnimatedVisibility(visible = prefs.appLockEnabled) {
-                Column(modifier = Modifier.fillMaxWidth()) {
-                  GlassDivider()
-                  if (biometricAvailable) {
-                    Row(
-                      modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
-                      verticalAlignment = Alignment.CenterVertically,
-                      horizontalArrangement = Arrangement.SpaceBetween,
-                    ) {
-                      Text(
-                        text = strings.useFingerprintFace,
-                        style = MaterialTheme.typography.bodyLarge,
-                        color = palette.textPrimary,
-                        modifier = Modifier.weight(1f),
-                      )
-                      GlassSwitch(
-                        checked = prefs.appLockUseBiometric,
-                        onCheckedChange = viewModel::setAppLockUseBiometric,
-                        modifier = Modifier.testTag("app_lock_biometric_switch"),
-                      )
-                    }
-                    GlassDivider()
-                  }
-
-                  Column(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                  ) {
-                    Text(
-                      text = strings.lockTimeoutLabel,
-                      style = MaterialTheme.typography.bodyLarge,
-                      color = palette.textPrimary,
-                    )
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                      listOf(
-                        0 to strings.lockTimeoutImmediate,
-                        60 to strings.lockTimeout1Min,
-                        300 to strings.lockTimeout5Min,
-                      ).forEach { (secs, label) ->
-                        GlassChoiceChip(
-                          label = label,
-                          selected = prefs.appLockTimeoutSeconds == secs,
-                          onClick = { viewModel.setAppLockTimeoutSeconds(secs) },
-                          modifier = Modifier.testTag("lock_timeout_$secs"),
-                        )
-                      }
-                    }
-                  }
-                }
-              }
-
-              GlassDivider()
-
-              Row(
-                modifier = Modifier.fillMaxWidth().padding(16.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-              ) {
-                Icon(
-                  imageVector = Icons.Outlined.Widgets,
-                  contentDescription = null,
-                  tint = palette.primaryAccent,
-                )
-                Column(modifier = Modifier.weight(1f)) {
-                  Text(
-                    text = strings.homeWidgetTitle,
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = palette.textPrimary,
-                  )
-                  Text(
-                    text = strings.homeWidgetSubtitle,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = palette.textSecondary.copy(alpha = 0.75f),
-                  )
-                }
-                TextButton(
-                  onClick = {
-                    RemindlyWidgetUpdater.requestUpdate(context)
-                    val pinned = RemindlyWidgetUpdater.requestPin(context)
-                    scope.launch {
-                      snackbarHostState.showSnackbar(
-                        if (pinned) strings.widgetPinRequested else strings.widgetPinUnsupported
-                      )
-                    }
-                  },
-                  modifier = Modifier.minimumInteractiveComponentSize().testTag("pin_widget_button"),
-                ) {
-                  Text(strings.pinWidgetButton, color = palette.primaryAccent)
                 }
               }
             }
           }
         }
 
-        // 5. BACKUP & ACTIVITY
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-          SettingsSectionLabel(strings.sectionActivityAndRecovery)
-          GlassSurface(level = GlassLevel.CARD) {
-            Column(modifier = Modifier.fillMaxWidth()) {
-              SettingsNavigationRow(
-                icon = Icons.Outlined.ImportExport,
-                iconTint = palette.primaryAccent,
-                title = strings.backupRowTitle,
-                subtitle =
-                  prefs.lastBackupEpochMillis?.let { ts ->
-                    "Last backup: ${IstDate.fromEpochMillis(ts).formatShort()}"
-                  } ?: "Save offline backups, share via apps, or restore",
-                onClick = onOpenBackupShare,
-                modifier = Modifier.testTag("settings_backup_row"),
-              )
-              GlassDivider()
-              SettingsNavigationRow(
-                icon = Icons.Outlined.History,
-                iconTint = palette.primaryAccent,
-                title = strings.historyTitle,
-                subtitle =
-                  if (historyCount > 0) "$historyCount • ${strings.historySubtitle}"
-                  else strings.historySubtitle,
-                onClick = onOpenHistory,
-                modifier = Modifier.testTag("settings_history_row"),
-              )
-              GlassDivider()
-              SettingsNavigationRow(
-                icon = Icons.Outlined.DeleteOutline,
-                iconTint = palette.primaryAccent,
-                title = strings.recycleBinTitle,
-                subtitle =
-                  if (deletedCount > 0) strings.recycleBinCountSubtitle(deletedCount)
-                  else strings.recycleBinEmptySubtitle,
-                badgeCount = if (deletedCount > 0) deletedCount else null,
-                onClick = onOpenRecycleBin,
-                modifier = Modifier.testTag("settings_recycle_bin_row"),
-              )
-            }
-          }
+        // 4. BACKUP & DATA
+        SettingsCollapsibleSection(
+          title = strings.sectionBackupData,
+          summary =
+            prefs.lastBackupEpochMillis?.let { ts ->
+              "Last backup: ${IstDate.fromEpochMillis(ts).formatCompactWithWeekday()}"
+            } ?: "$historyCount logs • $deletedCount in bin",
+          icon = Icons.Outlined.FolderZip,
+          expanded = backupDataExpanded,
+          onToggle = {
+            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+            backupDataExpanded = !backupDataExpanded
+          },
+          headerTestTag = "section_backup_data",
+        ) {
+          SettingsNavigationRow(
+            icon = Icons.Outlined.ImportExport,
+            iconTint = palette.primaryAccent,
+            title = strings.backupRowTitle,
+            subtitle =
+              prefs.lastBackupEpochMillis?.let { ts ->
+                "Last backup: ${IstDate.fromEpochMillis(ts).formatShort()}"
+              } ?: "Save offline backups, share via apps, or restore",
+            onClick = onOpenBackupShare,
+            modifier = Modifier.testTag("settings_backup_row"),
+          )
+          GlassDivider()
+          SettingsNavigationRow(
+            icon = Icons.Outlined.History,
+            iconTint = palette.primaryAccent,
+            title = strings.historyTitle,
+            subtitle =
+              if (historyCount > 0) "$historyCount • ${strings.historySubtitle}"
+              else strings.historySubtitle,
+            onClick = onOpenHistory,
+            modifier = Modifier.testTag("settings_history_row"),
+          )
+          GlassDivider()
+          SettingsNavigationRow(
+            icon = Icons.Outlined.DeleteOutline,
+            iconTint = palette.primaryAccent,
+            title = strings.recycleBinTitle,
+            subtitle =
+              if (deletedCount > 0) strings.recycleBinCountSubtitle(deletedCount)
+              else strings.recycleBinEmptySubtitle,
+            badgeCount = if (deletedCount > 0) deletedCount else null,
+            onClick = onOpenRecycleBin,
+            modifier = Modifier.testTag("settings_recycle_bin_row"),
+          )
         }
 
-        // 6. ABOUT & WALKTHROUGH
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-          SettingsSectionLabel("About")
-          GlassSurface(level = GlassLevel.CARD) {
-            Column(modifier = Modifier.fillMaxWidth()) {
-              SettingsNavigationRow(
-                icon = Icons.Outlined.School,
-                iconTint = palette.primaryAccent,
-                title = "Replay welcome walkthrough",
-                subtitle = "Review Remindly basics and permissions",
-                onClick = onReplayOnboarding,
-                modifier = Modifier.testTag("replay_walkthrough_row"),
-              )
-              GlassDivider()
-              Row(
-                modifier =
-                  Modifier.fillMaxWidth()
-                    .clickable {
-                      hiddenTestTapCount++
-                      if (hiddenTestTapCount >= 3) {
-                        showHiddenTestSection = true
-                      }
-                    }
-                    .minimumInteractiveComponentSize()
-                    .padding(16.dp)
-                    .testTag("offline_badge"),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-              ) {
-                Icon(
-                  imageVector = Icons.Outlined.Lock,
-                  contentDescription = null,
-                  tint = palette.primaryAccent,
-                  modifier = Modifier.size(20.dp),
-                )
-                Column {
-                  Text(
-                    text = stringResource(R.string.settings_offline_badge),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = palette.textPrimary,
-                  )
-                  Text(
-                    text =
-                      if (showHiddenTestSection) "v1.0 • 1-minute test unlocked"
-                      else "v1.0 • Tap 3× for 1-minute reliability test",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = palette.textSecondary.copy(alpha = 0.72f),
-                  )
+        // 5. ABOUT
+        SettingsCollapsibleSection(
+          title = strings.sectionAbout,
+          summary = "v1.0 • 100% Offline IST",
+          icon = Icons.Outlined.Info,
+          expanded = aboutExpanded,
+          onToggle = {
+            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+            aboutExpanded = !aboutExpanded
+          },
+          headerTestTag = "section_about",
+        ) {
+          SettingsNavigationRow(
+            icon = Icons.Outlined.School,
+            iconTint = palette.primaryAccent,
+            title = strings.replayWalkthroughTitle,
+            subtitle = "Review Remindly basics and permissions",
+            onClick = onReplayOnboarding,
+            modifier = Modifier.testTag("replay_walkthrough_row"),
+          )
+          GlassDivider()
+          Row(
+            modifier =
+              Modifier.fillMaxWidth()
+                .clickable {
+                  hiddenTestTapCount++
+                  if (hiddenTestTapCount >= 3) {
+                    showHiddenTestSection = true
+                  }
                 }
-              }
-            }
-          }
-        }
-
-        // Hidden 1-Minute Reliability Test Panel
-        AnimatedVisibility(visible = showHiddenTestSection) {
-          GlassSurface(
-            level = GlassLevel.CARD,
-            tintOverlay = palette.primaryAccent,
-            accentBorder = palette.primaryAccent.copy(alpha = 0.45f),
-            modifier = Modifier.fillMaxWidth().testTag("hidden_test_panel"),
+                .minimumInteractiveComponentSize()
+                .padding(16.dp)
+                .testTag("offline_badge"),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
           ) {
+            Icon(
+              imageVector = Icons.Outlined.Lock,
+              contentDescription = null,
+              tint = palette.primaryAccent,
+              modifier = Modifier.size(20.dp),
+            )
+            Column {
+              Text(
+                text = stringResource(R.string.settings_offline_badge),
+                style = MaterialTheme.typography.bodySmall,
+                color = palette.textPrimary,
+              )
+              Text(
+                text =
+                  if (showHiddenTestSection) "v1.0 • 1-minute test unlocked"
+                  else "v1.0 • Tap 3× for 1-minute reliability test",
+                style = MaterialTheme.typography.labelSmall,
+                color = palette.textSecondary,
+              )
+            }
+          }
+
+          AnimatedVisibility(visible = showHiddenTestSection) {
             Column(
-              modifier = Modifier.fillMaxWidth().padding(16.dp),
+              modifier =
+                Modifier.fillMaxWidth()
+                  .padding(start = 16.dp, end = 16.dp, bottom = 16.dp)
+                  .clip(RoundedCornerShape(12.dp))
+                  .background(palette.primaryAccent.copy(alpha = 0.09f))
+                  .border(1.dp, palette.primaryAccent.copy(alpha = 0.35f), RoundedCornerShape(12.dp))
+                  .padding(14.dp)
+                  .testTag("hidden_test_panel"),
               verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
               Text(
@@ -1240,13 +1346,13 @@ fun SettingsScreen(
         showSoundPicker = false
       },
     ) {
-      GlassSurface(level = GlassLevel.DIALOG, shape = RoundedCornerShape(12.dp)) {
+      GlassSurface(level = GlassLevel.DIALOG, shape = RoundedCornerShape(24.dp)) {
         Column(
           modifier = Modifier.fillMaxWidth().padding(20.dp),
           verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
           Text(
-            text = "Alarm ringtone",
+            text = strings.alarmRingtoneLabel,
             style = MaterialTheme.typography.titleLarge,
             color = palette.textPrimary,
           )
@@ -1256,7 +1362,7 @@ fun SettingsScreen(
               Row(
                 modifier =
                   Modifier.fillMaxWidth()
-                    .clip(RoundedCornerShape(8.dp))
+                    .clip(RoundedCornerShape(12.dp))
                     .clickable {
                       viewModel.setAlarmSound(option)
                       soundPlayer.preview(option, prefs.vibrationPattern, scope)
@@ -1284,7 +1390,7 @@ fun SettingsScreen(
                   Text(
                     text = option.subtitle,
                     style = MaterialTheme.typography.bodySmall,
-                    color = palette.textSecondary.copy(alpha = 0.75f),
+                    color = palette.textSecondary,
                   )
                 }
               }
@@ -1310,7 +1416,7 @@ fun SettingsScreen(
     var pinError by remember { mutableStateOf<String?>(null) }
 
     Dialog(onDismissRequest = { showPinDialog = false }) {
-      GlassSurface(level = GlassLevel.DIALOG, shape = RoundedCornerShape(12.dp)) {
+      GlassSurface(level = GlassLevel.DIALOG, shape = RoundedCornerShape(24.dp)) {
         Column(
           modifier = Modifier.fillMaxWidth().padding(20.dp),
           verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -1402,6 +1508,88 @@ fun SettingsScreen(
 }
 
 @Composable
+private fun SettingsCollapsibleSection(
+  title: String,
+  summary: String,
+  icon: ImageVector,
+  expanded: Boolean,
+  onToggle: () -> Unit,
+  headerTestTag: String,
+  content: @Composable ColumnScope.() -> Unit,
+) {
+  val palette = LocalRemindlyPalette.current
+  val chevronRotation by
+    animateFloatAsState(
+      targetValue = if (expanded) 180f else 0f,
+      animationSpec = tween(160),
+      label = "section_chevron_rot",
+    )
+
+  GlassSurface(level = GlassLevel.CARD, shape = RoundedCornerShape(16.dp)) {
+    Column(modifier = Modifier.fillMaxWidth()) {
+      Row(
+        modifier =
+          Modifier.fillMaxWidth()
+            .clickable(onClick = onToggle)
+            .minimumInteractiveComponentSize()
+            .padding(horizontal = 16.dp, vertical = 14.dp)
+            .testTag(headerTestTag),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+      ) {
+        Box(
+          modifier =
+            Modifier.size(36.dp)
+              .clip(RoundedCornerShape(12.dp))
+              .background(palette.primaryAccent.copy(alpha = 0.14f)),
+          contentAlignment = Alignment.Center,
+        ) {
+          Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = palette.primaryAccent,
+            modifier = Modifier.size(19.dp),
+          )
+        }
+        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+          Text(
+            text = title,
+            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+            color = palette.textPrimary,
+          )
+          if (!expanded) {
+            Text(
+              text = summary,
+              style = MaterialTheme.typography.bodySmall,
+              color = palette.textSecondary,
+              maxLines = 1,
+              overflow = TextOverflow.Ellipsis,
+            )
+          }
+        }
+        Icon(
+          imageVector = Icons.Rounded.KeyboardArrowDown,
+          contentDescription = null,
+          tint = palette.textSecondary,
+          modifier = Modifier.graphicsLayer { rotationZ = chevronRotation },
+        )
+      }
+
+      AnimatedVisibility(
+        visible = expanded,
+        enter = expandVertically(tween(180)) + fadeIn(tween(150)),
+        exit = shrinkVertically(tween(160)) + fadeOut(tween(130)),
+      ) {
+        Column(modifier = Modifier.fillMaxWidth()) {
+          GlassDivider()
+          content()
+        }
+      }
+    }
+  }
+}
+
+@Composable
 private fun ThemeMiniPreviewCard(
   mode: AppThemeMode,
   selected: Boolean,
@@ -1414,7 +1602,7 @@ private fun ThemeMiniPreviewCard(
   val borderColor by
     animateColorAsState(
       targetValue = if (selected) palette.primaryAccent else palette.glassBorderBottom,
-      animationSpec = tween(180),
+      animationSpec = tween(160),
       label = "theme_preview_border",
     )
 
@@ -1422,22 +1610,22 @@ private fun ThemeMiniPreviewCard(
     horizontalAlignment = Alignment.CenterHorizontally,
     verticalArrangement = Arrangement.spacedBy(8.dp),
     modifier =
-      Modifier.width(120.dp)
-        .clip(RoundedCornerShape(10.dp))
+      Modifier.width(132.dp)
+        .clip(RoundedCornerShape(16.dp))
         .clickable(onClick = onClick)
-        .padding(2.dp)
+        .padding(4.dp)
         .testTag("theme_mode_${mode.name.lowercase()}"),
   ) {
     Box(
       modifier =
         Modifier.fillMaxWidth()
-          .height(104.dp)
-          .clip(RoundedCornerShape(8.dp))
+          .height(98.dp)
+          .clip(RoundedCornerShape(12.dp))
           .background(previewPalette.background)
           .border(
             width = if (selected) 2.dp else 1.dp,
             color = borderColor,
-            shape = RoundedCornerShape(8.dp),
+            shape = RoundedCornerShape(12.dp),
           ),
     ) {
       Canvas(modifier = Modifier.fillMaxSize()) {
@@ -1467,7 +1655,6 @@ private fun ThemeMiniPreviewCard(
         modifier = Modifier.fillMaxSize().padding(10.dp),
         verticalArrangement = Arrangement.SpaceBetween,
       ) {
-        // Mini header bar + accent square
         Row(
           modifier = Modifier.fillMaxWidth(),
           horizontalArrangement = Arrangement.SpaceBetween,
@@ -1477,7 +1664,7 @@ private fun ThemeMiniPreviewCard(
             modifier =
               Modifier.width(42.dp)
                 .height(8.dp)
-                .clip(RoundedCornerShape(3.dp))
+                .clip(RoundedCornerShape(4.dp))
                 .background(previewPalette.textPrimary.copy(alpha = 0.75f)),
           )
           Box(
@@ -1488,16 +1675,15 @@ private fun ThemeMiniPreviewCard(
           )
         }
 
-        // Miniature shadcn card
         Box(
           modifier =
             Modifier.fillMaxWidth()
-              .height(48.dp)
-              .clip(RoundedCornerShape(6.dp))
+              .height(44.dp)
+              .clip(RoundedCornerShape(8.dp))
               .background(
                 previewPalette.cardGlassBase.copy(alpha = if (previewPalette.isDark) 0.20f else 0.78f)
               )
-              .border(1.dp, previewPalette.glassBorderBottom, RoundedCornerShape(6.dp))
+              .border(1.dp, previewPalette.glassBorderBottom, RoundedCornerShape(8.dp))
               .padding(horizontal = 8.dp, vertical = 7.dp),
         ) {
           Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
@@ -1526,20 +1712,11 @@ private fun ThemeMiniPreviewCard(
         fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
       ),
       color = if (selected) palette.primaryAccent else palette.textPrimary,
-      maxLines = 1,
-      overflow = TextOverflow.Ellipsis,
+      textAlign = TextAlign.Center,
+      softWrap = true,
+      maxLines = 2,
     )
   }
-}
-
-@Composable
-private fun SettingsSectionLabel(title: String) {
-  val palette = LocalRemindlyPalette.current
-  Text(
-    text = title.uppercase(),
-    style = MaterialTheme.typography.titleSmall,
-    color = palette.textSecondary.copy(alpha = 0.72f),
-  )
 }
 
 @Composable
@@ -1577,13 +1754,13 @@ private fun SettingsNavigationRow(
       Text(
         text = subtitle,
         style = MaterialTheme.typography.bodySmall,
-        color = palette.textSecondary.copy(alpha = 0.75f),
+        color = palette.textSecondary,
       )
     }
     if (badgeCount != null) {
       Box(
         modifier =
-          Modifier.clip(RoundedCornerShape(6.dp))
+          Modifier.clip(RoundedCornerShape(12.dp))
             .background(palette.primaryAccent.copy(alpha = 0.14f))
             .padding(horizontal = 8.dp, vertical = 3.dp),
       ) {
@@ -1597,7 +1774,7 @@ private fun SettingsNavigationRow(
     Icon(
       imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
       contentDescription = null,
-      tint = palette.textSecondary.copy(alpha = 0.65f),
+      tint = palette.textSecondary,
     )
   }
 }
@@ -1615,31 +1792,27 @@ private fun GlassChoiceChip(
       targetValue =
         if (selected) palette.primaryAccent.copy(alpha = 0.16f)
         else palette.cardGlassBase.copy(alpha = if (palette.isDark) 0.10f else 0.50f),
-      animationSpec = tween(180),
+      animationSpec = tween(160),
       label = "choice_chip_fill",
     )
   val chipBorder by
     animateColorAsState(
       targetValue = if (selected) palette.primaryAccent else palette.glassBorderBottom,
-      animationSpec = tween(180),
+      animationSpec = tween(160),
       label = "choice_chip_border",
     )
   val chipText by
     animateColorAsState(
       targetValue = if (selected) palette.primaryAccent else palette.textPrimary,
-      animationSpec = tween(180),
+      animationSpec = tween(160),
       label = "choice_chip_text",
     )
   Box(
     modifier =
       modifier
-        .clip(RoundedCornerShape(6.dp))
+        .clip(RoundedCornerShape(12.dp))
         .background(chipFill)
-        .border(
-          1.dp,
-          chipBorder,
-          RoundedCornerShape(6.dp),
-        )
+        .border(1.dp, chipBorder, RoundedCornerShape(12.dp))
         .clickable(onClick = onClick)
         .minimumInteractiveComponentSize()
         .padding(horizontal = 13.dp, vertical = 8.dp),
@@ -1649,6 +1822,7 @@ private fun GlassChoiceChip(
       text = label,
       style = MaterialTheme.typography.labelMedium,
       color = chipText,
+      maxLines = 1,
     )
   }
 }
@@ -1688,12 +1862,12 @@ private fun GlassPinInputBox(
   modifier: Modifier = Modifier,
 ) {
   val palette = LocalRemindlyPalette.current
-  GlassSurface(level = GlassLevel.CARD, shape = RoundedCornerShape(8.dp)) {
+  GlassSurface(level = GlassLevel.CARD, shape = RoundedCornerShape(12.dp)) {
     Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp)) {
       Text(
         text = label,
         style = MaterialTheme.typography.labelSmall,
-        color = palette.textSecondary.copy(alpha = 0.72f),
+        color = palette.textSecondary,
       )
       BasicTextField(
         value = value,

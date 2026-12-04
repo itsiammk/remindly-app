@@ -220,7 +220,7 @@ private fun AlarmLockScreenContent(
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
           GlassSurface(
             level = GlassLevel.BAR,
-            shape = RoundedCornerShape(6.dp),
+            shape = RoundedCornerShape(12.dp),
             tintOverlay = catStyle.contentColor,
             accentBorder = catStyle.contentColor.copy(alpha = 0.35f),
           ) {
@@ -267,7 +267,7 @@ private fun AlarmLockScreenContent(
           Text(
             text = "$dateText • IST",
             style = MaterialTheme.typography.bodyMedium,
-            color = palette.textSecondary.copy(alpha = 0.80f),
+            color = palette.textSecondary,
           )
         }
 
@@ -316,7 +316,7 @@ private fun AlarmLockScreenContent(
 
           if (state.offsetLabel.isNotBlank()) {
             Spacer(modifier = Modifier.height(10.dp))
-            GlassSurface(level = GlassLevel.CARD, shape = RoundedCornerShape(6.dp)) {
+            GlassSurface(level = GlassLevel.CARD, shape = RoundedCornerShape(12.dp)) {
               Text(
                 text = state.offsetLabel,
                 style = MaterialTheme.typography.labelMedium,
@@ -331,7 +331,7 @@ private fun AlarmLockScreenContent(
             Text(
               text = state.note,
               style = MaterialTheme.typography.bodyLarge,
-              color = palette.textSecondary.copy(alpha = 0.82f),
+              color = palette.textSecondary,
               textAlign = TextAlign.Center,
             )
           }
@@ -391,7 +391,7 @@ private fun SlideToDoneGlassTrack(
     modifier =
       modifier
         .height(64.dp)
-        .clip(RoundedCornerShape(10.dp))
+        .clip(RoundedCornerShape(16.dp))
         .clickable(
           role = Role.Button,
           onClickLabel = label,
@@ -413,7 +413,7 @@ private fun SlideToDoneGlassTrack(
 
     GlassSurface(
       level = GlassLevel.DIALOG,
-      shape = RoundedCornerShape(10.dp),
+      shape = RoundedCornerShape(16.dp),
       tintOverlay = palette.primaryAccent,
       accentBorder = palette.primaryAccent.copy(alpha = 0.45f),
       modifier = Modifier.fillMaxSize(),
@@ -429,7 +429,7 @@ private fun SlideToDoneGlassTrack(
           Box(
             modifier =
               Modifier.fillMaxSize()
-                .clip(RoundedCornerShape(8.dp))
+                .clip(RoundedCornerShape(12.dp))
                 .background(palette.primaryAccent.copy(alpha = 0.14f + 0.18f * progress)),
           )
         }
@@ -451,7 +451,7 @@ private fun SlideToDoneGlassTrack(
                 if (!palette.isMonochrome) {
                   Modifier.shadow(
                     elevation = 4.dp,
-                    shape = RoundedCornerShape(8.dp),
+                    shape = RoundedCornerShape(12.dp),
                     ambientColor = palette.primaryAccent.copy(alpha = 0.35f),
                     spotColor = palette.primaryAccent.copy(alpha = 0.35f),
                   )
@@ -459,7 +459,7 @@ private fun SlideToDoneGlassTrack(
                   Modifier
                 }
               )
-              .clip(RoundedCornerShape(8.dp))
+              .clip(RoundedCornerShape(12.dp))
               .background(palette.primaryAccent)
               .pointerInput(maxTravelPx) {
                 detectHorizontalDragGestures(

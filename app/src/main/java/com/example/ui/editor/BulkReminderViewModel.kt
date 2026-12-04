@@ -13,6 +13,7 @@ import com.example.domain.model.RepeatRuleType
 import com.example.domain.model.UserPreferences
 import com.example.domain.model.Weekday
 import com.example.domain.time.BulkBatchDefaults
+import com.example.domain.time.BulkLineOutcome
 import com.example.domain.time.BulkParseAnalysis
 import com.example.domain.time.BulkReminderDraft
 import com.example.domain.time.BulkReminderParser
@@ -53,15 +54,27 @@ data class BulkReminderUiState(
   val existingReminders: List<Reminder> = emptyList(),
   val analysis: BulkParseAnalysis = BulkParseAnalysis(),
   val parsedDrafts: List<BulkReminderDraft> = emptyList(),
+  val forceIncludeDuplicateLineIndices: Set<Int> = emptySet(),
   val cardRows: List<BulkRowDraft> = emptyList(),
   val errorMessage: String? = null,
   val isSaving: Boolean = false,
   val prefs: UserPreferences = UserPreferences(),
 ) {
+  val effectiveQuickDrafts: List<BulkReminderDraft>
+    get() =
+      analysis.lines.mapNotNull { entry ->
+        val valid = entry.outcome as? BulkLineOutcome.Valid ?: return@mapNotNull null
+        if (valid.duplicateReason == null || entry.lineIndex in forceIncludeDuplicateLineIndices) {
+          valid.draft
+        } else {
+          null
+        }
+      }
+
   val readyCount: Int
     get() =
       when (mode) {
-        BulkEntryMode.QUICK_LIST -> analysis.validNonDuplicateDrafts.size
+        BulkEntryMode.QUICK_LIST -> effectiveQuickDrafts.size
         BulkEntryMode.CARD_BUILDER -> cardRows.count { it.title.isNotBlank() }
       }
 }
@@ -172,12 +185,27 @@ class BulkReminderViewModel(
   fun onQuickTextChanged(value: String) {
     _uiState.update { current ->
       val analysis = reanalyze(value, current.batchDefaults, current.existingReminders)
+      val validIndices = analysis.lines.mapTo(mutableSetOf()) { it.lineIndex }
       current.copy(
         quickText = value,
         analysis = analysis,
         parsedDrafts = analysis.validNonDuplicateDrafts,
+        forceIncludeDuplicateLineIndices =
+          current.forceIncludeDuplicateLineIndices.intersect(validIndices),
         errorMessage = null,
       )
+    }
+  }
+
+  fun toggleDuplicateInclude(lineIndex: Int) {
+    _uiState.update { current ->
+      val updated =
+        if (lineIndex in current.forceIncludeDuplicateLineIndices) {
+          current.forceIncludeDuplicateLineIndices - lineIndex
+        } else {
+          current.forceIncludeDuplicateLineIndices + lineIndex
+        }
+      current.copy(forceIncludeDuplicateLineIndices = updated, errorMessage = null)
     }
   }
 
@@ -443,7 +471,7 @@ class BulkReminderViewModel(
 
     val drafts: List<BulkReminderDraft> =
       when (state.mode) {
-        BulkEntryMode.QUICK_LIST -> state.analysis.validNonDuplicateDrafts
+        BulkEntryMode.QUICK_LIST -> state.effectiveQuickDrafts
         BulkEntryMode.CARD_BUILDER ->
           state.cardRows
             .filter { it.title.isNotBlank() }
@@ -476,7 +504,7 @@ class BulkReminderViewModel(
           val offsets =
             ReminderOffset.defaultOffsets(
               channel = draft.channel,
-              includeAtTime = base.hasExplicitTime && prefs.defaultIncludeAtTimeForTimed,
+              includeAtTime = !base.hasExplicitTime || prefs.defaultIncludeAtTimeForTimed,
               include1DayBefore = prefs.defaultInclude1DayBefore,
               include4HoursBefore = prefs.defaultInclude4HoursBefore,
               include5MinutesBefore = prefs.defaultInclude5MinutesBefore,

@@ -37,7 +37,27 @@ data class RemindlyVisualPalette(
   val dangerColor: Color,
   val onDangerColor: Color,
   val categoryTints: Map<ReminderCategory, Pair<Color, Color>>,
+  val calendarDotColors: Map<ReminderCategory, Color> = defaultCalendarDotColors(isDark),
 )
+
+fun defaultCalendarDotColors(isDark: Boolean): Map<ReminderCategory, Color> =
+  if (isDark) {
+    mapOf(
+      ReminderCategory.BIRTHDAY to Color(0xFFF472B6),
+      ReminderCategory.ANNIVERSARY to Color(0xFFFB7185),
+      ReminderCategory.BILL to Color(0xFFFBBF24),
+      ReminderCategory.MEDICINE to Color(0xFF2DD4BF),
+      ReminderCategory.OTHER to Color(0xFF818CF8),
+    )
+  } else {
+    mapOf(
+      ReminderCategory.BIRTHDAY to Color(0xFFDB2777),
+      ReminderCategory.ANNIVERSARY to Color(0xFFDC2626),
+      ReminderCategory.BILL to Color(0xFFD97706),
+      ReminderCategory.MEDICINE to Color(0xFF0D9488),
+      ReminderCategory.OTHER to Color(0xFF4F46E5),
+    )
+  }
 
 fun resolveThemeMode(
   mode: AppThemeMode,
@@ -68,7 +88,7 @@ fun visualPaletteFor(
         primarySoft = Color(0xFFF4F4F5),
         onPrimarySoft = Color(0xFF09090B),
         textPrimary = Color(0xFF09090B),
-        textSecondary = Color(0xFF71717A),
+        textSecondary = Color(0xFF52525B),
         cardGlassBase = Color(0xFFFFFFFF),
         barGlassBase = Color(0xFFFFFFFF),
         dialogGlassBase = Color(0xFFFFFFFF),
@@ -106,7 +126,7 @@ fun visualPaletteFor(
         primarySoft = Color(0xFF27272A),
         onPrimarySoft = Color(0xFFFAFAFA),
         textPrimary = Color(0xFFFAFAFA),
-        textSecondary = Color(0xFFA1A1AA),
+        textSecondary = Color(0xFFB4B4BD),
         cardGlassBase = Color(0xFF27272A),
         barGlassBase = Color(0xFF27272A),
         dialogGlassBase = Color(0xFF18181B),
@@ -144,7 +164,7 @@ fun visualPaletteFor(
         primarySoft = Color(0xFF1D1A3D),
         onPrimarySoft = Color(0xFFE7E0FF),
         textPrimary = Color(0xFFF3F6FF),
-        textSecondary = Color(0xFFA7B0CE),
+        textSecondary = Color(0xFFB8C1DD),
         cardGlassBase = Color(0xFFE6EBFF),
         barGlassBase = Color(0xFFE6EBFF),
         dialogGlassBase = Color(0xFF141B36),
@@ -182,7 +202,7 @@ fun visualPaletteFor(
         primarySoft = Color(0xFF381A18),
         onPrimarySoft = Color(0xFFFFE2D4),
         textPrimary = Color(0xFFFFF5F2),
-        textSecondary = Color(0xFFD1B3AC),
+        textSecondary = Color(0xFFDBC2BC),
         cardGlassBase = Color(0xFFFFECE6),
         barGlassBase = Color(0xFFFFECE6),
         dialogGlassBase = Color(0xFF261516),
@@ -220,7 +240,7 @@ fun visualPaletteFor(
         primarySoft = Color(0xFF103123),
         onPrimarySoft = Color(0xFFD1FAE5),
         textPrimary = Color(0xFFF0FDF6),
-        textSecondary = Color(0xFFA2C9B7),
+        textSecondary = Color(0xFFB2D4C5),
         cardGlassBase = Color(0xFFE6FFF3),
         barGlassBase = Color(0xFFE6FFF3),
         dialogGlassBase = Color(0xFF0E231A),
@@ -258,7 +278,7 @@ fun visualPaletteFor(
         primarySoft = Color(0xFF102942),
         onPrimarySoft = Color(0xFFD8F5FF),
         textPrimary = Color(0xFFF0F8FF),
-        textSecondary = Color(0xFFA0BED6),
+        textSecondary = Color(0xFFB2CCE0),
         cardGlassBase = Color(0xFFE5F6FF),
         barGlassBase = Color(0xFFE5F6FF),
         dialogGlassBase = Color(0xFF0E1E33),
@@ -296,7 +316,7 @@ fun visualPaletteFor(
         primarySoft = Color(0xFFFCE7F0),
         onPrimarySoft = Color(0xFF5D0D2E),
         textPrimary = Color(0xFF28111A),
-        textSecondary = Color(0xFF6B4755),
+        textSecondary = Color(0xFF543442),
         cardGlassBase = Color(0xFFFFFFFF),
         barGlassBase = Color(0xFFFFFFFF),
         dialogGlassBase = Color(0xFFFFFFFF),

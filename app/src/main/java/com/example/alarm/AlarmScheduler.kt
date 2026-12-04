@@ -13,6 +13,7 @@ import com.example.domain.model.ReminderOffset
 import com.example.domain.model.RepeatRuleType
 import com.example.domain.model.Weekday
 import com.example.domain.time.IstDate
+import com.example.domain.time.IstTime
 import com.example.domain.time.OffsetCalculator
 import com.example.domain.time.PlannedOffsetFire
 import com.example.domain.time.RecurrenceCalculator
@@ -423,7 +424,7 @@ class AlarmScheduler(private val context: Context) : ReminderScheduler {
         category = reminder.category,
         deliveryChannel = planned.offset.deliveryChannel,
         occurrenceMillis = occurrenceMillis,
-        offsetLabel = OffsetCalculator.labelFor(planned.offset),
+        offsetLabel = OffsetCalculator.labelFor(planned.offset, IstTime.fromEpochMillis(occurrenceMillis)),
         isFallback = planned.isFallback,
         isFinalForOccurrence = isLast,
         isSnooze = false,

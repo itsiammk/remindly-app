@@ -3,6 +3,6 @@
     <item
         android:width="96dp"
         android:height="96dp"
-        android:drawable="@drawable/ic_remindly_gift_fg"
+        android:drawable="@drawable/ic_remindly_cake_fg"
         android:gravity="center" />
 </layer-list>

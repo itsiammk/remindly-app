@@ -40,10 +40,13 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.PlaylistAdd
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -51,7 +54,9 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -211,7 +216,7 @@ fun AmbientOrbBackground(
 fun GlassSurface(
   modifier: Modifier = Modifier,
   level: GlassLevel = GlassLevel.CARD,
-  shape: Shape = RoundedCornerShape(10.dp),
+  shape: Shape = RoundedCornerShape(16.dp),
   tintOverlay: Color? = null,
   accentBorder: Color? = null,
   onClick: (() -> Unit)? = null,
@@ -279,7 +284,7 @@ fun GlassSurface(
       if (tintOverlay != null) lerpColor(baseBottom, tintOverlay, 0.13f) else baseBottom
     }
 
-  val animColorSpec = tween<Color>(if (perf.reducedMotion) 0 else 200)
+  val animColorSpec = tween<Color>(if (perf.reducedMotion) 0 else 160)
   val cTop by animateColorAsState(targetTopColor, animColorSpec, label = "surface_top")
   val cBottom by animateColorAsState(targetBottomColor, animColorSpec, label = "surface_bottom")
 
@@ -351,10 +356,10 @@ fun GlassIconButton(
   modifier: Modifier = Modifier,
   tint: Color = LocalRemindlyPalette.current.textPrimary,
   accentHighlighted: Boolean = false,
-  size: Dp = 44.dp,
+  size: Dp = 48.dp,
 ) {
   val palette = LocalRemindlyPalette.current
-  val iconShape = RoundedCornerShape(8.dp)
+  val iconShape = RoundedCornerShape(12.dp)
   GlassSurface(
     level = GlassLevel.BAR,
     shape = iconShape,
@@ -393,7 +398,7 @@ fun GlassPillButton(
   val haptic = LocalHapticFeedback.current
   val interactionSource = remember { MutableInteractionSource() }
   val isPressed by interactionSource.collectIsPressedAsState()
-  val btnShape = RoundedCornerShape(8.dp)
+  val btnShape = RoundedCornerShape(12.dp)
 
   val scale by
     animateFloatAsState(
@@ -415,7 +420,7 @@ fun GlassPillButton(
       else -> palette.textPrimary
     }
 
-  val colorSpec = tween<Color>(if (perf.reducedMotion) 0 else 180)
+  val colorSpec = tween<Color>(if (perf.reducedMotion) 0 else 160)
   val bgColor by animateColorAsState(targetBgColor, colorSpec, label = "btn_bg")
   val contentColor by animateColorAsState(targetContentColor, colorSpec, label = "btn_fg")
 
@@ -490,14 +495,14 @@ fun GlassSwitch(
       targetValue =
         if (checked) palette.primaryAccent
         else palette.textSecondary.copy(alpha = if (palette.isDark) 0.28f else 0.20f),
-      animationSpec = tween(if (perf.reducedMotion) 0 else 200),
+      animationSpec = tween(if (perf.reducedMotion) 0 else 160),
       label = "switch_track",
     )
 
   val knobColor by
     animateColorAsState(
       targetValue = if (checked) palette.onPrimaryAccent else Color.White,
-      animationSpec = tween(if (perf.reducedMotion) 0 else 200),
+      animationSpec = tween(if (perf.reducedMotion) 0 else 160),
       label = "switch_knob",
     )
 
@@ -514,7 +519,7 @@ fun GlassSwitch(
     modifier =
       modifier
         .minimumInteractiveComponentSize()
-        .clip(RoundedCornerShape(8.dp))
+        .clip(RoundedCornerShape(12.dp))
         .clickable(
           enabled = enabled,
           role = Role.Switch,
@@ -653,8 +658,8 @@ fun SkeletonReminderPlaceholder(modifier: Modifier = Modifier) {
     repeat(4) {
       GlassSurface(
         level = GlassLevel.CARD,
-        shape = RoundedCornerShape(10.dp),
-        modifier = Modifier.fillMaxWidth().height(84.dp),
+        shape = RoundedCornerShape(16.dp),
+        modifier = Modifier.fillMaxWidth().height(76.dp),
       ) {
         Row(
           modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp),
@@ -664,7 +669,7 @@ fun SkeletonReminderPlaceholder(modifier: Modifier = Modifier) {
           Box(
             modifier =
               Modifier.size(40.dp)
-                .clip(RoundedCornerShape(8.dp))
+                .clip(CircleShape)
                 .background(palette.textSecondary.copy(alpha = 0.14f * shimmerAlpha)),
           )
           Column(
@@ -675,14 +680,14 @@ fun SkeletonReminderPlaceholder(modifier: Modifier = Modifier) {
               modifier =
                 Modifier.fillMaxWidth(0.58f)
                   .height(14.dp)
-                  .clip(RoundedCornerShape(4.dp))
+                  .clip(RoundedCornerShape(6.dp))
                   .background(palette.textSecondary.copy(alpha = 0.18f * shimmerAlpha)),
             )
             Box(
               modifier =
                 Modifier.fillMaxWidth(0.38f)
                   .height(11.dp)
-                  .clip(RoundedCornerShape(4.dp))
+                  .clip(RoundedCornerShape(6.dp))
                   .background(palette.textSecondary.copy(alpha = 0.12f * shimmerAlpha)),
             )
           }
@@ -690,7 +695,7 @@ fun SkeletonReminderPlaceholder(modifier: Modifier = Modifier) {
             modifier =
               Modifier.width(58.dp)
                 .height(24.dp)
-                .clip(RoundedCornerShape(6.dp))
+                .clip(RoundedCornerShape(12.dp))
                 .background(palette.textSecondary.copy(alpha = 0.12f * shimmerAlpha)),
           )
         }
@@ -710,6 +715,7 @@ fun FloatingGlassBottomBar(
   selectedTab: MainNavTab,
   onSelectTab: (MainNavTab) -> Unit,
   onAddClick: () -> Unit,
+  onAddBulkClick: (() -> Unit)? = null,
   isMinimized: Boolean = false,
   isScrolledDark: Boolean = false,
   modifier: Modifier = Modifier,
@@ -718,10 +724,11 @@ fun FloatingGlassBottomBar(
   val perf = LocalVisualPerformance.current
   val strings = LocalStrings.current
   val haptic = LocalHapticFeedback.current
+  var addMenuExpanded by remember { mutableStateOf(false) }
 
-  val barShape = RoundedCornerShape(12.dp)
-  val itemShape = RoundedCornerShape(8.dp)
-  val animDuration = if (perf.reducedMotion) 0 else 240
+  val barShape = RoundedCornerShape(24.dp)
+  val itemShape = RoundedCornerShape(12.dp)
+  val animDuration = if (perf.reducedMotion) 0 else 180
   val colorSpec = tween<Color>(animDuration)
 
   // Smooth transition to rich zinc-950 dark navbar while scrolling
@@ -881,26 +888,64 @@ fun FloatingGlassBottomBar(
 
         Spacer(modifier = Modifier.width(6.dp))
 
-        // Center shadcn primary square-rounded + Add button
-        Box(
-          modifier =
-            Modifier.size(44.dp)
-              .minimumInteractiveComponentSize()
-              .clip(itemShape)
-              .background(addBg)
-              .clickable {
-                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                onAddClick()
-              }
-              .testTag("fab_add_reminder"),
-          contentAlignment = Alignment.Center,
-        ) {
-          Icon(
-            imageVector = Icons.Rounded.Add,
-            contentDescription = strings.addReminder,
-            tint = addFg,
-            modifier = Modifier.size(22.dp),
-          )
+        // Center + Add menu button (Add one / Bulk add)
+        Box {
+          Box(
+            modifier =
+              Modifier.size(48.dp)
+                .clip(itemShape)
+                .background(addBg)
+                .clickable {
+                  haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                  if (onAddBulkClick != null) {
+                    addMenuExpanded = true
+                  } else {
+                    onAddClick()
+                  }
+                }
+                .testTag("fab_add_reminder"),
+            contentAlignment = Alignment.Center,
+          ) {
+            Icon(
+              imageVector = Icons.Rounded.Add,
+              contentDescription = strings.addReminder,
+              tint = addFg,
+              modifier = Modifier.size(22.dp),
+            )
+          }
+
+          if (onAddBulkClick != null) {
+            DropdownMenu(
+              expanded = addMenuExpanded,
+              onDismissRequest = { addMenuExpanded = false },
+              containerColor = palette.dialogSolidFallback,
+              shape = RoundedCornerShape(12.dp),
+              border = BorderStroke(1.dp, palette.glassBorderBottom),
+            ) {
+              DropdownMenuItem(
+                text = { Text(strings.addOne, color = palette.textPrimary) },
+                leadingIcon = {
+                  Icon(Icons.Rounded.Add, contentDescription = null, tint = palette.primaryAccent)
+                },
+                onClick = {
+                  addMenuExpanded = false
+                  onAddClick()
+                },
+                modifier = Modifier.testTag("fab_menu_add_one"),
+              )
+              DropdownMenuItem(
+                text = { Text(strings.bulkAddTitle, color = palette.textPrimary) },
+                leadingIcon = {
+                  Icon(Icons.Outlined.PlaylistAdd, contentDescription = null, tint = palette.primaryAccent)
+                },
+                onClick = {
+                  addMenuExpanded = false
+                  onAddBulkClick()
+                },
+                modifier = Modifier.testTag("fab_menu_bulk_add"),
+              )
+            }
+          }
         }
 
         Spacer(modifier = Modifier.width(6.dp))

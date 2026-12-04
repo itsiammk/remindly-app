@@ -85,6 +85,7 @@ fun CalendarScreen(
   onMarkDone: (Reminder) -> Unit,
   onTogglePause: (Reminder) -> Unit,
   onDelete: (Reminder) -> Unit,
+  onAddOnDate: (IstDate) -> Unit = {},
   onScrolledChanged: (Boolean) -> Unit = {},
 ) {
   val palette = LocalRemindlyPalette.current
@@ -115,6 +116,9 @@ fun CalendarScreen(
   }
 
   val (currentYear, currentMonth) = monthForPage(pagerState.currentPage)
+  val isViewingTodayMonthAndDay =
+    selectedDate == todayIst && currentYear == todayIst.year && currentMonth == todayIst.month
+
   val currentMonthMap =
     remember(reminders, currentYear, currentMonth, preferences.defaultHour, preferences.defaultMinute) {
       RecurrenceCalculator.remindersByDayInMonth(
@@ -147,8 +151,8 @@ fun CalendarScreen(
       LazyColumn(
         state = listState,
         modifier = Modifier.fillMaxSize().widthIn(max = 680.dp),
-        contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 112.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
+        contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 128.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
       ) {
         item(key = "calendar_header") {
           Row(
@@ -156,16 +160,29 @@ fun CalendarScreen(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
           ) {
-            Column {
+            Column(modifier = Modifier.weight(1f)) {
               Text(
                 text = strings.navCalendar,
                 style = MaterialTheme.typography.displaySmall,
                 color = palette.textPrimary,
               )
               Text(
-                text = "${todayIst.formatWithWeekday()} • IST",
+                text = "${todayIst.formatCompactWithWeekday(todayIst.year)} • IST",
                 style = MaterialTheme.typography.bodySmall,
-                color = palette.textSecondary.copy(alpha = 0.72f),
+                color = palette.textSecondary,
+              )
+            }
+
+            if (!isViewingTodayMonthAndDay) {
+              GlassPillButton(
+                text = strings.todayButton,
+                isPrimary = false,
+                onClick = {
+                  selectedDate = todayIst
+                  scope.launch { pagerState.animateScrollToPage(basePage) }
+                },
+                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+                modifier = Modifier.testTag("calendar_today_button"),
               )
             }
           }
@@ -174,7 +191,7 @@ fun CalendarScreen(
         item(key = "calendar_glass_card") {
           GlassSurface(
             level = GlassLevel.CARD,
-            shape = RoundedCornerShape(10.dp),
+            shape = RoundedCornerShape(16.dp),
             modifier = Modifier.fillMaxWidth().testTag("calendar_month_card"),
           ) {
             Column(
@@ -189,7 +206,7 @@ fun CalendarScreen(
                 GlassIconButton(
                   icon = Icons.AutoMirrored.Rounded.KeyboardArrowLeft,
                   contentDescription = "Previous month",
-                  size = 40.dp,
+                  size = 42.dp,
                   onClick = {
                     scope.launch {
                       pagerState.animateScrollToPage((pagerState.currentPage - 1).coerceAtLeast(0))
@@ -204,7 +221,7 @@ fun CalendarScreen(
                 GlassIconButton(
                   icon = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
                   contentDescription = "Next month",
-                  size = 40.dp,
+                  size = 42.dp,
                   onClick = {
                     scope.launch {
                       pagerState.animateScrollToPage((pagerState.currentPage + 1).coerceAtMost(2400))
@@ -236,7 +253,7 @@ fun CalendarScreen(
                   remember(monthMap, palette) {
                     monthMap.mapValues { (_, list) ->
                       list.take(3).map { rem ->
-                        palette.categoryTints[rem.category]?.second ?: palette.primaryAccent
+                        palette.calendarDotColors[rem.category] ?: palette.primaryAccent
                       }
                     }
                   }
@@ -258,9 +275,9 @@ fun CalendarScreen(
 
         item(key = "selected_day_header") {
           Text(
-            text = "${selectedDate.formatWithWeekday()} • ${selectedDayReminders.size}".uppercase(),
-            style = MaterialTheme.typography.titleSmall,
-            color = palette.textSecondary.copy(alpha = 0.70f),
+            text = "${selectedDate.formatCompactWithWeekday(todayIst.year)} • ${selectedDayReminders.size}".uppercase(),
+            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+            color = palette.textSecondary,
             modifier = Modifier.padding(top = 4.dp),
           )
         }
@@ -271,19 +288,28 @@ fun CalendarScreen(
               targetState = selectedDate,
               transitionSpec = { fadeIn() togetherWith fadeOut() },
               label = "calendar_empty_day",
-            ) { _ ->
+            ) { targetDate ->
               GlassSurface(
                 level = GlassLevel.CARD,
+                shape = RoundedCornerShape(16.dp),
                 modifier = Modifier.fillMaxWidth(),
               ) {
-                Box(
-                  modifier = Modifier.fillMaxWidth().padding(22.dp),
-                  contentAlignment = Alignment.Center,
+                Column(
+                  modifier = Modifier.fillMaxWidth().padding(20.dp),
+                  horizontalAlignment = Alignment.CenterHorizontally,
+                  verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                   Text(
                     text = strings.calendarEmptyDay,
                     style = MaterialTheme.typography.bodyMedium,
-                    color = palette.textSecondary.copy(alpha = 0.80f),
+                    color = palette.textSecondary,
+                  )
+                  GlassPillButton(
+                    text = strings.addOnThisDate,
+                    isPrimary = false,
+                    onClick = { onAddOnDate(targetDate) },
+                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
+                    modifier = Modifier.testTag("calendar_add_on_date_button"),
                   )
                 }
               }

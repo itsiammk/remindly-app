@@ -39,6 +39,7 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.example.AppContainer
 import com.example.domain.model.UserPreferences
+import com.example.domain.time.IstDate
 import com.example.ui.backup.BackupShareScreen
 import com.example.ui.backup.BackupShareViewModel
 import com.example.ui.calendar.CalendarScreen
@@ -82,6 +83,7 @@ object RemindlyRoutes {
 private data class EditorSheetRequest(
   val reminderId: Long?,
   val initialBulkMode: Boolean = false,
+  val initialDate: IstDate? = null,
   val nonce: Int,
 )
 
@@ -112,12 +114,17 @@ fun RemindlyNavHost(
       if (initialOnboardingCompleted) RemindlyRoutes.HOME else RemindlyRoutes.ONBOARDING
     }
 
-  fun openEditorSheet(reminderId: Long?, initialBulkMode: Boolean = false) {
+  fun openEditorSheet(
+    reminderId: Long?,
+    initialBulkMode: Boolean = false,
+    initialDate: IstDate? = null,
+  ) {
     editorNonce++
     editorSheetRequest =
       EditorSheetRequest(
         reminderId = reminderId,
         initialBulkMode = initialBulkMode && reminderId == null,
+        initialDate = if (reminderId == null) initialDate else null,
         nonce = editorNonce,
       )
   }
@@ -148,14 +155,14 @@ fun RemindlyNavHost(
     navController = navController,
     startDestination = startDestination,
     enterTransition = {
-      fadeIn(animationSpec = tween(220)) +
-        slideInHorizontally(animationSpec = tween(220)) { it / 12 }
+      fadeIn(animationSpec = tween(180)) +
+        slideInHorizontally(animationSpec = tween(180)) { it / 14 }
     },
-    exitTransition = { fadeOut(animationSpec = tween(180)) },
-    popEnterTransition = { fadeIn(animationSpec = tween(200)) },
+    exitTransition = { fadeOut(animationSpec = tween(150)) },
+    popEnterTransition = { fadeIn(animationSpec = tween(170)) },
     popExitTransition = {
-      fadeOut(animationSpec = tween(200)) +
-        slideOutHorizontally(animationSpec = tween(200)) { it / 12 }
+      fadeOut(animationSpec = tween(170)) +
+        slideOutHorizontally(animationSpec = tween(170)) { it / 14 }
     },
   ) {
     composable(route = RemindlyRoutes.ONBOARDING) {
@@ -263,12 +270,12 @@ fun RemindlyNavHost(
                 fadeIn(tween(0)) togetherWith fadeOut(tween(0))
               } else {
                 val forward = targetState.ordinal >= initialState.ordinal
-                (fadeIn(tween(220)) +
+                (fadeIn(tween(180)) +
                   slideInHorizontally(
                     spring(dampingRatio = 0.88f, stiffness = Spring.StiffnessMedium)
-                  ) { if (forward) it / 16 else -it / 16 }) togetherWith
-                  (fadeOut(tween(150)) +
-                    slideOutHorizontally(tween(160)) { if (forward) -it / 16 else it / 16 })
+                  ) { if (forward) it / 18 else -it / 18 }) togetherWith
+                  (fadeOut(tween(140)) +
+                    slideOutHorizontally(tween(150)) { if (forward) -it / 18 else it / 18 })
               }
             },
             label = "main_tab_anim",
@@ -301,6 +308,9 @@ fun RemindlyNavHost(
                   onMarkDone = { rem -> homeViewModel.markDone(rem) },
                   onTogglePause = { rem -> homeViewModel.togglePause(rem) },
                   onDelete = { rem -> homeViewModel.deleteReminder(rem) },
+                  onAddOnDate = { date ->
+                    openEditorSheet(null, initialBulkMode = false, initialDate = date)
+                  },
                   onScrolledChanged = { scrolled -> calendarScrolled = scrolled },
                 )
               }
@@ -326,7 +336,7 @@ fun RemindlyNavHost(
                   },
                   onScrolledChanged = { scrolled -> settingsScrolled = scrolled },
                   showBackButton = false,
-                  extraBottomPadding = 112.dp,
+                  extraBottomPadding = 128.dp,
                 )
               }
             }
@@ -337,7 +347,8 @@ fun RemindlyNavHost(
             onSelectTab = { nextTab ->
               selectedMainTab = nextTab
             },
-            onAddClick = { openEditorSheet(null) },
+            onAddClick = { openEditorSheet(null, initialBulkMode = false) },
+            onAddBulkClick = { openEditorSheet(null, initialBulkMode = true) },
             isScrolledDark = isNavbarScrolled,
             modifier = Modifier.align(Alignment.BottomCenter),
           )
@@ -348,15 +359,15 @@ fun RemindlyNavHost(
         AnimatedVisibility(
           visible = activeRequest != null,
           enter =
-            fadeIn(tween(200)) +
+            fadeIn(tween(180)) +
               slideInVertically(
                 animationSpec =
                   if (perf.reducedMotion) tween(0)
                   else spring(dampingRatio = 0.86f, stiffness = Spring.StiffnessMediumLow)
               ) { fullHeight -> fullHeight / 2 },
           exit =
-            fadeOut(tween(160)) +
-              slideOutVertically(animationSpec = tween(180)) { fullHeight -> fullHeight / 2 },
+            fadeOut(tween(150)) +
+              slideOutVertically(animationSpec = tween(160)) { fullHeight -> fullHeight / 2 },
         ) {
           if (activeRequest != null) {
             val editorViewModel: ReminderEditorViewModel =
@@ -367,6 +378,7 @@ fun RemindlyNavHost(
                     reminderId = activeRequest.reminderId,
                     reminderRepository = container.reminderRepository,
                     preferencesRepository = container.preferencesRepository,
+                    initialDate = activeRequest.initialDate,
                   ),
               )
             val bulkViewModel: BulkReminderViewModel? =

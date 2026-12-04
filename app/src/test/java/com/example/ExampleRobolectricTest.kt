@@ -464,5 +464,9 @@ class ExampleRobolectricTest {
     val msgUnknown = WishHelper.buildDefaultWishMessage(birthdayUnknown)
     assertFalse(msgUnknown.contains("32"))
     assertTrue(msgUnknown.contains("Happy Birthday Priya"))
+
+    assertEquals("P", com.example.ui.components.extractAvatarGrapheme("priya"))
+    assertEquals("प्रि", com.example.ui.components.extractAvatarGrapheme("प्रिया शर्मा"))
+    assertEquals("रा", com.example.ui.components.extractAvatarGrapheme("राहुल"))
   }
 }

@@ -35,10 +35,11 @@ data class ReminderEditorUiState(
   val note: String = "",
   val category: ReminderCategory = ReminderCategory.BIRTHDAY,
   val date: IstDate = IstDate.today(),
+  val hasCustomDate: Boolean = false,
   val yearKnown: Boolean = true,
   val hasExplicitTime: Boolean = false,
   val time: IstTime = IstTime(9, 0),
-  val defaultTime: IstTime = IstTime(0, 0),
+  val defaultTime: IstTime = IstTime(9, 0),
   val repeatRule: RepeatRuleType = RepeatRuleType.YEARLY,
   val repeatInterval: Int = 2,
   val selectedWeekdays: Set<Weekday> = setOf(IstDate.today().weekday()),
@@ -94,6 +95,7 @@ class ReminderEditorViewModel(
   private val reminderId: Long?,
   private val reminderRepository: ReminderRepository,
   private val preferencesRepository: PreferencesRepository,
+  private val initialDate: IstDate? = null,
 ) : ViewModel() {
 
   private val _uiState = MutableStateFlow(ReminderEditorUiState())
@@ -116,7 +118,8 @@ class ReminderEditorViewModel(
           val anchorDate = IstDate(existing.anchorYear, existing.anchorMonth, existing.anchorDay)
           val weekdays =
             Weekday.fromMask(existing.repeatDaysOfWeekMask).ifEmpty { setOf(anchorDate.weekday()) }
-          val normalizedOffsets = ensureStandardChecklistPresent(existing.offsets, prefs.defaultDeliveryChannel)
+          val normalizedOffsets =
+            ensureStandardChecklistPresent(existing.offsets, prefs.defaultDeliveryChannel)
           _uiState.value =
             ReminderEditorUiState(
               isEditMode = true,
@@ -126,11 +129,12 @@ class ReminderEditorViewModel(
               note = existing.note,
               category = existing.category,
               date = anchorDate,
+              hasCustomDate = true,
               yearKnown = existing.yearKnown,
               hasExplicitTime = existing.hasExplicitTime,
               time =
                 if (existing.hasExplicitTime) IstTime(existing.hour, existing.minute)
-                else IstTime(9, 0),
+                else defaultIstTime,
               defaultTime = defaultIstTime,
               repeatRule = existing.repeatRule,
               repeatInterval = existing.repeatInterval.coerceAtLeast(1),
@@ -147,10 +151,11 @@ class ReminderEditorViewModel(
       }
 
       val today = IstDate.today()
+      val startDate = initialDate ?: today
       val initialOffsets =
         buildInitialOffsets(
           channel = prefs.defaultDeliveryChannel,
-          includeAtTime = false,
+          includeAtTime = true,
           prefs = prefs,
         )
       _uiState.value =
@@ -158,11 +163,13 @@ class ReminderEditorViewModel(
           isEditMode = false,
           isLoading = false,
           category = ReminderCategory.BIRTHDAY,
-          date = today,
+          date = startDate,
+          hasCustomDate = initialDate != null,
           yearKnown = true,
-          repeatRule = RepeatRuleType.YEARLY,
-          selectedWeekdays = setOf(today.weekday()),
+          time = defaultIstTime,
           defaultTime = defaultIstTime,
+          repeatRule = RepeatRuleType.YEARLY,
+          selectedWeekdays = setOf(startDate.weekday()),
           offsets = initialOffsets,
           prefs = prefs,
         )
@@ -211,8 +218,9 @@ class ReminderEditorViewModel(
     existing: List<ReminderOffset>,
     defaultChannel: DeliveryChannel,
   ): List<ReminderOffset> {
-    val channel = existing.firstOrNull()?.deliveryChannel ?: defaultChannel
-    val result = existing.toMutableList()
+    val deduplicatedExisting = OffsetCalculator.deduplicateOffsets(existing)
+    val channel = deduplicatedExisting.firstOrNull()?.deliveryChannel ?: defaultChannel
+    val result = deduplicatedExisting.toMutableList()
     if (result.none { it.isPresetAtTime() }) {
       result.add(
         0,
@@ -264,7 +272,7 @@ class ReminderEditorViewModel(
         )
       )
     }
-    return result
+    return OffsetCalculator.deduplicateOffsets(result)
   }
 
   fun onTitleChanged(value: String) {
@@ -290,6 +298,17 @@ class ReminderEditorViewModel(
           current.repeatRule
         }
 
+      val suggestedDate =
+        if (!current.isEditMode && !current.hasCustomDate) {
+          if (category == ReminderCategory.BIRTHDAY || category == ReminderCategory.ANNIVERSARY) {
+            IstDate.today()
+          } else {
+            IstDate.today().plusDays(1)
+          }
+        } else {
+          current.date
+        }
+
       val suggestedTimeToggle =
         if (!current.isEditMode && category == ReminderCategory.MEDICINE) {
           true
@@ -308,8 +327,11 @@ class ReminderEditorViewModel(
             else current.prefs.defaultDeliveryChannel
           current.offsets.map { off ->
             val enabled =
-              if (off.isPresetAtTime()) suggestedTimeToggle && current.prefs.defaultIncludeAtTimeForTimed
-              else off.isEnabled
+              if (off.isPresetAtTime()) {
+                !suggestedTimeToggle || current.prefs.defaultIncludeAtTimeForTimed
+              } else {
+                off.isEnabled
+              }
             off.copy(deliveryChannel = suggestedChannel, isEnabled = enabled)
           }
         } else {
@@ -318,6 +340,7 @@ class ReminderEditorViewModel(
 
       current.copy(
         category = category,
+        date = suggestedDate,
         repeatRule = suggestedRepeat,
         hasExplicitTime = suggestedTimeToggle,
         offsets = updatedOffsets,
@@ -333,7 +356,7 @@ class ReminderEditorViewModel(
         } else {
           current.selectedWeekdays
         }
-      current.copy(date = date, selectedWeekdays = updatedWeekdays)
+      current.copy(date = date, hasCustomDate = true, selectedWeekdays = updatedWeekdays)
     }
   }
 
@@ -347,7 +370,7 @@ class ReminderEditorViewModel(
         if (!current.userCustomizedOffsets) {
           current.offsets.map { off ->
             if (off.isPresetAtTime()) {
-              off.copy(isEnabled = enabled && current.prefs.defaultIncludeAtTimeForTimed)
+              off.copy(isEnabled = !enabled || current.prefs.defaultIncludeAtTimeForTimed)
             } else {
               off
             }
@@ -426,7 +449,7 @@ class ReminderEditorViewModel(
       )
     _uiState.update { current ->
       current.copy(
-        offsets = current.offsets + newOffset,
+        offsets = OffsetCalculator.deduplicateOffsets(current.offsets + newOffset),
         userCustomizedOffsets = true,
       )
     }
@@ -448,7 +471,7 @@ class ReminderEditorViewModel(
       )
     _uiState.update { current ->
       current.copy(
-        offsets = current.offsets + newOffset,
+        offsets = OffsetCalculator.deduplicateOffsets(current.offsets + newOffset),
         userCustomizedOffsets = true,
       )
     }
@@ -498,7 +521,10 @@ class ReminderEditorViewModel(
   fun save() {
     val state = _uiState.value
     if (state.title.isBlank()) {
-      _uiState.update { it.copy(titleError = "Please enter a title") }
+      val errMsg =
+        if (state.category == ReminderCategory.BIRTHDAY) "Please enter a name"
+        else "Please enter a title"
+      _uiState.update { it.copy(titleError = errMsg) }
       return
     }
     if (state.isSaving) return
@@ -515,8 +541,11 @@ class ReminderEditorViewModel(
           0
         }
 
-      // Persist all checked offsets + custom offsets (keep unchecked standard presets disabled so edits retain user choice)
-      val offsetsToSave = state.offsets.filter { it.isEnabled || !it.isCustomOffset() }
+      // Persist all checked offsets + standard preset flags cleanly deduplicated
+      val offsetsToSave =
+        OffsetCalculator.deduplicateOffsets(
+          state.offsets.filter { it.isEnabled || !it.isCustomOffset() }
+        )
 
       val reminder =
         if (base != null) {
@@ -600,11 +629,17 @@ class ReminderEditorViewModel(
       reminderId: Long?,
       reminderRepository: ReminderRepository,
       preferencesRepository: PreferencesRepository,
+      initialDate: IstDate? = null,
     ): ViewModelProvider.Factory =
       object : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T =
-          ReminderEditorViewModel(reminderId, reminderRepository, preferencesRepository) as T
+          ReminderEditorViewModel(
+            reminderId = reminderId,
+            reminderRepository = reminderRepository,
+            preferencesRepository = preferencesRepository,
+            initialDate = initialDate,
+          ) as T
       }
   }
 }

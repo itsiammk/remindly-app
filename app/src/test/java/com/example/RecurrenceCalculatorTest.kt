@@ -228,17 +228,38 @@ class RecurrenceCalculatorTest {
       RecurrenceCalculator.countdownLabel(base + (2 * 60 + 15) * 60_000L, base),
     )
     assertEquals(
-      "in 1d 3h",
+      "Tomorrow",
       RecurrenceCalculator.countdownLabel(base + (27 * 60) * 60_000L, base),
     )
     assertEquals(
-      "in 4d",
+      "In 4 days",
       RecurrenceCalculator.countdownLabel(base + (4 * 24 * 60) * 60_000L, base),
+    )
+    assertEquals(
+      "In 46 days",
+      RecurrenceCalculator.countdownLabel(IstDate(2026, 11, 17).plusDays(46).toEpochMillis(9, 0), base),
     )
     assertEquals(
       "2h 10m overdue",
       RecurrenceCalculator.countdownLabel(base - (2 * 60 + 10) * 60_000L, base),
     )
+
+    val priyaTarget = IstDate(2026, 11, 19).toEpochMillis(9, 0)
+    val priyaReminder =
+      Reminder(
+        title = "Priya",
+        category = ReminderCategory.BIRTHDAY,
+        anchorYear = 1996,
+        anchorMonth = 11,
+        anchorDay = 19,
+        nextOccurrenceEpochMillis = priyaTarget,
+      )
+    assertEquals(
+      RecurrenceCalculator.daysLeftLabel(priyaReminder, base),
+      RecurrenceCalculator.countdownLabel(priyaTarget, base),
+    )
+    assertEquals("Mon, 7 Dec", IstDate(2026, 12, 7).formatCompactWithWeekday(2026))
+    assertEquals("Thu, 7 Jan 2027", IstDate(2027, 1, 7).formatCompactWithWeekday(2026))
   }
 
   @Test

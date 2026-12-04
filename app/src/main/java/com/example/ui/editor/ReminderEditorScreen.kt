@@ -17,7 +17,6 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -39,8 +38,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
@@ -59,6 +59,8 @@ import androidx.compose.material.icons.outlined.SkipNext
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -100,7 +102,6 @@ import com.example.ui.components.IstDatePickerDialog
 import com.example.ui.components.IstTimePickerDialog
 import com.example.ui.components.SendWishDialog
 import com.example.ui.components.categoryIcon
-import com.example.ui.components.categoryLabel
 import com.example.ui.components.categoryStyle
 import com.example.ui.localization.LocalStrings
 import com.example.ui.theme.AmbientOrbBackground
@@ -145,7 +146,6 @@ fun ReminderEditorSheetOverlay(
   onBulkSaved: (Int) -> Unit = {},
 ) {
   val palette = LocalRemindlyPalette.current
-  val strings = LocalStrings.current
   val singleState by viewModel.uiState.collectAsStateWithLifecycle()
   var isBulkMode by remember(initialBulkMode, singleState.isEditMode) {
     mutableStateOf(initialBulkMode && !singleState.isEditMode && bulkViewModel != null)
@@ -166,7 +166,7 @@ fun ReminderEditorSheetOverlay(
   ) {
     GlassSurface(
       level = GlassLevel.BAR,
-      shape = RoundedCornerShape(topStart = 14.dp, topEnd = 14.dp),
+      shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
       modifier =
         Modifier.fillMaxWidth()
           .widthIn(max = 680.dp)
@@ -179,6 +179,7 @@ fun ReminderEditorSheetOverlay(
           ),
     ) {
       if (isBulkMode && bulkViewModel != null && !singleState.isEditMode) {
+        val strings = LocalStrings.current
         Column(modifier = Modifier.fillMaxSize().widthIn(max = 660.dp)) {
           Box(
             modifier = Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 4.dp),
@@ -189,7 +190,7 @@ fun ReminderEditorSheetOverlay(
                 Modifier.width(36.dp)
                   .height(4.dp)
                   .clip(RoundedCornerShape(2.dp))
-                  .background(palette.textSecondary.copy(alpha = 0.35f)),
+                  .background(palette.textSecondary.copy(alpha = 0.45f)),
             )
           }
 
@@ -201,19 +202,18 @@ fun ReminderEditorSheetOverlay(
             GlassIconButton(
               icon = Icons.Rounded.Close,
               contentDescription = stringResource(R.string.nav_back),
-              size = 40.dp,
+              size = 42.dp,
               onClick = onDismiss,
               modifier = Modifier.testTag("editor_back_button"),
             )
 
-            SingleBulkSegmentedSwitch(
-              isBulkMode = true,
-              singleLabel = strings.singleModeLabel,
-              bulkLabel = strings.bulkModeLabel,
-              onSelectBulk = { isBulkMode = it },
+            Text(
+              text = strings.bulkAddTitle,
+              style = MaterialTheme.typography.titleLarge,
+              color = palette.textPrimary,
             )
 
-            Spacer(modifier = Modifier.size(40.dp))
+            Spacer(modifier = Modifier.size(42.dp))
           }
 
           BulkReminderSheetContent(
@@ -226,62 +226,9 @@ fun ReminderEditorSheetOverlay(
         ReminderEditorSheetContent(
           viewModel = viewModel,
           isBottomSheet = true,
-          showSingleBulkToggle = !singleState.isEditMode && bulkViewModel != null,
-          onSwitchToBulk = { isBulkMode = true },
           onDismiss = onDismiss,
           onDeleted = onDeleted,
         )
-      }
-    }
-  }
-}
-
-@Composable
-private fun SingleBulkSegmentedSwitch(
-  isBulkMode: Boolean,
-  singleLabel: String,
-  bulkLabel: String,
-  onSelectBulk: (Boolean) -> Unit,
-) {
-  val palette = LocalRemindlyPalette.current
-  GlassSurface(
-    level = GlassLevel.CARD,
-    shape = RoundedCornerShape(8.dp),
-  ) {
-    Row(
-      modifier = Modifier.padding(3.dp),
-      horizontalArrangement = Arrangement.spacedBy(3.dp),
-      verticalAlignment = Alignment.CenterVertically,
-    ) {
-      listOf(false to singleLabel, true to bulkLabel).forEach { (bulk, label) ->
-        val selected = isBulkMode == bulk
-        val segBg by
-          animateColorAsState(
-            targetValue = if (selected) palette.primaryAccent else Color.Transparent,
-            animationSpec = tween(180),
-            label = "single_bulk_bg",
-          )
-        val segFg by
-          animateColorAsState(
-            targetValue = if (selected) palette.onPrimaryAccent else palette.textSecondary,
-            animationSpec = tween(180),
-            label = "single_bulk_fg",
-          )
-        Box(
-          modifier =
-            Modifier.clip(RoundedCornerShape(6.dp))
-              .background(segBg)
-              .clickable { onSelectBulk(bulk) }
-              .padding(horizontal = 16.dp, vertical = 7.dp)
-              .testTag(if (bulk) "mode_bulk_pill" else "mode_single_pill"),
-          contentAlignment = Alignment.Center,
-        ) {
-          Text(
-            text = label,
-            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-            color = segFg,
-          )
-        }
       }
     }
   }
@@ -293,8 +240,6 @@ fun ReminderEditorSheetContent(
   isBottomSheet: Boolean,
   onDismiss: () -> Unit,
   onDeleted: (Long, String) -> Unit,
-  showSingleBulkToggle: Boolean = false,
-  onSwitchToBulk: () -> Unit = {},
 ) {
   val palette = LocalRemindlyPalette.current
   val strings = LocalStrings.current
@@ -308,13 +253,16 @@ fun ReminderEditorSheetContent(
   var moveOccPendingDate by remember { mutableStateOf<IstDate?>(null) }
   var showSendWishDialog by remember { mutableStateOf(false) }
   var savedConfirmation by remember { mutableStateOf(false) }
+  var advancedExpanded by remember(state.reminderId, state.isEditMode) {
+    mutableStateOf(state.isEditMode && (state.hasExplicitTime || state.note.isNotBlank()))
+  }
 
   LaunchedEffect(Unit) {
     viewModel.events.collect { event ->
       when (event) {
         EditorEvent.Saved -> {
           savedConfirmation = true
-          delay(220)
+          delay(180)
           onDismiss()
         }
         is EditorEvent.Deleted -> onDeleted(event.reminderId, event.title)
@@ -335,56 +283,45 @@ fun ReminderEditorSheetContent(
             Modifier.width(36.dp)
               .height(4.dp)
               .clip(RoundedCornerShape(2.dp))
-              .background(palette.textSecondary.copy(alpha = 0.35f)),
+              .background(palette.textSecondary.copy(alpha = 0.45f)),
         )
       }
     }
 
     // Header Row
     Row(
-      modifier =
-        Modifier.fillMaxWidth()
-          .padding(horizontal = 18.dp, vertical = 10.dp),
+      modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 10.dp),
       verticalAlignment = Alignment.CenterVertically,
       horizontalArrangement = Arrangement.SpaceBetween,
     ) {
       GlassIconButton(
         icon = if (isBottomSheet) Icons.Rounded.Close else Icons.AutoMirrored.Rounded.ArrowBack,
         contentDescription = stringResource(R.string.nav_back),
-        size = 40.dp,
+        size = 42.dp,
         onClick = onDismiss,
         modifier = Modifier.testTag("editor_back_button"),
       )
 
-      if (showSingleBulkToggle && !state.isEditMode) {
-        SingleBulkSegmentedSwitch(
-          isBulkMode = false,
-          singleLabel = strings.singleModeLabel,
-          bulkLabel = strings.bulkModeLabel,
-          onSelectBulk = { bulk -> if (bulk) onSwitchToBulk() },
-        )
-      } else {
-        Text(
-          text =
-            stringResource(
-              if (state.isEditMode) R.string.form_edit_title else R.string.form_new_title
-            ),
-          style = MaterialTheme.typography.titleLarge,
-          color = palette.textPrimary,
-        )
-      }
+      Text(
+        text =
+          stringResource(
+            if (state.isEditMode) R.string.form_edit_title else R.string.form_new_title
+          ),
+        style = MaterialTheme.typography.titleLarge,
+        color = palette.textPrimary,
+      )
 
       if (state.isEditMode) {
         GlassIconButton(
           icon = Icons.Outlined.DeleteOutline,
           contentDescription = stringResource(R.string.action_delete),
           tint = palette.dangerColor,
-          size = 40.dp,
+          size = 42.dp,
           onClick = { showDeleteConfirm = true },
           modifier = Modifier.testTag("editor_delete_button"),
         )
       } else {
-        Spacer(modifier = Modifier.size(40.dp))
+        Spacer(modifier = Modifier.size(42.dp))
       }
     }
 
@@ -399,7 +336,15 @@ fun ReminderEditorSheetContent(
       val nowMillis = remember(state) { System.currentTimeMillis() }
       val previewOccurrenceMillis =
         remember(state, nowMillis) { state.previewOccurrenceMillis(nowMillis) }
-      val plannedFires = remember(state, nowMillis) { state.previewPlannedFires(nowMillis) }
+      val todayYear = remember(nowMillis) { IstDate.today(nowMillis).year }
+      val effectiveTime = if (state.hasExplicitTime) state.time else state.defaultTime
+      val occDate = remember(previewOccurrenceMillis) { IstDate.fromEpochMillis(previewOccurrenceMillis) }
+      val occTime = remember(previewOccurrenceMillis) { IstTime.fromEpochMillis(previewOccurrenceMillis) }
+      val nextAlertSummary =
+        "${occDate.formatCompactWithWeekday(referenceYear = todayYear)}, ${occTime.format12Hour()} IST"
+      val isBirthdayCategory = state.category == ReminderCategory.BIRTHDAY
+      val isYearKnownCategory =
+        state.category == ReminderCategory.BIRTHDAY || state.category == ReminderCategory.ANNIVERSARY
 
       Column(
         modifier =
@@ -407,10 +352,10 @@ fun ReminderEditorSheetContent(
             .fillMaxWidth()
             .verticalScroll(rememberScrollState())
             .animateContentSize(spring(dampingRatio = 0.88f, stiffness = Spring.StiffnessMediumLow))
-            .padding(horizontal = 20.dp, vertical = 6.dp),
-        verticalArrangement = Arrangement.spacedBy(20.dp),
+            .padding(vertical = 6.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
       ) {
-        // Large borderless Title field with animated underline
+        // 1. Essential: Name / Title
         val titleInteraction = remember { MutableInteractionSource() }
         val titleFocused by titleInteraction.collectIsFocusedAsState()
         val underlineColor by
@@ -419,9 +364,9 @@ fun ReminderEditorSheetContent(
               when {
                 state.titleError != null -> palette.dangerColor
                 titleFocused -> palette.primaryAccent
-                else -> palette.textSecondary.copy(alpha = 0.25f)
+                else -> palette.textSecondary.copy(alpha = 0.35f)
               },
-            animationSpec = tween(180),
+            animationSpec = tween(160),
             label = "title_underline_color",
           )
         val underlineHeight by
@@ -430,17 +375,26 @@ fun ReminderEditorSheetContent(
             label = "title_underline_height",
           )
 
-        Column(modifier = Modifier.fillMaxWidth()) {
+        Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp)) {
+          Text(
+            text =
+              if (isBirthdayCategory) strings.nameFieldLabel.uppercase()
+              else stringResource(R.string.field_title_label).uppercase(),
+            style = MaterialTheme.typography.labelSmall,
+            color = palette.textSecondary,
+          )
           Box(modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
             if (state.title.isEmpty()) {
               Text(
-                text = stringResource(R.string.field_title_placeholder),
+                text =
+                  if (isBirthdayCategory) strings.nameFieldPlaceholder
+                  else stringResource(R.string.field_title_placeholder),
                 style =
                   MaterialTheme.typography.headlineSmall.copy(
-                    fontSize = 22.sp,
+                    fontSize = 21.sp,
                     fontWeight = FontWeight.SemiBold,
                   ),
-                color = palette.textSecondary.copy(alpha = 0.45f),
+                color = palette.textSecondary.copy(alpha = 0.65f),
               )
             }
             BasicTextField(
@@ -450,7 +404,7 @@ fun ReminderEditorSheetContent(
               interactionSource = titleInteraction,
               textStyle =
                 MaterialTheme.typography.headlineSmall.copy(
-                  fontSize = 22.sp,
+                  fontSize = 21.sp,
                   fontWeight = FontWeight.SemiBold,
                   color = palette.textPrimary,
                 ),
@@ -471,23 +425,24 @@ fun ReminderEditorSheetContent(
           }
         }
 
-        // Category Horizontal Row
+        // 2. Essential: Category (full-bleed horizontal row with peek so no label clips mid-word)
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
           Text(
             text = stringResource(R.string.field_category_label).uppercase(),
             style = MaterialTheme.typography.titleSmall,
-            color = palette.textSecondary.copy(alpha = 0.72f),
+            color = palette.textSecondary,
+            modifier = Modifier.padding(horizontal = 20.dp),
           )
-          Row(
-            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+          LazyRow(
+            contentPadding = PaddingValues(horizontal = 20.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
           ) {
-            ReminderCategory.entries.forEach { cat ->
+            items(ReminderCategory.entries, key = { it.name }) { cat ->
               val selected = state.category == cat
               val catStyle = categoryStyle(cat)
               GlassSurface(
                 level = if (selected) GlassLevel.BAR else GlassLevel.CARD,
-                shape = RoundedCornerShape(6.dp),
+                shape = RoundedCornerShape(12.dp),
                 tintOverlay = if (selected) catStyle.contentColor else null,
                 accentBorder = if (selected) catStyle.contentColor.copy(alpha = 0.65f) else null,
                 onClick = { viewModel.onCategorySelected(cat) },
@@ -505,9 +460,10 @@ fun ReminderEditorSheetContent(
                     modifier = Modifier.size(16.dp),
                   )
                   Text(
-                    text = categoryLabel(cat),
+                    text = strings.categoryName(cat),
                     style = MaterialTheme.typography.labelMedium,
                     color = if (selected) palette.textPrimary else palette.textSecondary,
+                    maxLines = 1,
                   )
                 }
               }
@@ -515,187 +471,105 @@ fun ReminderEditorSheetContent(
           }
         }
 
-        // Date & Time Side-by-Side Glass Tiles
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-          Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        // 3. Essential: Date (+ inline Year known when Birthday / Anniversary)
+        Column(
+          modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp),
+          verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+          GlassSurface(
+            level = GlassLevel.CARD,
+            shape = RoundedCornerShape(16.dp),
+            onClick = { showDatePicker = true },
+            modifier = Modifier.fillMaxWidth().testTag("date_picker_row"),
           ) {
-            GlassSurface(
-              level = GlassLevel.CARD,
-              shape = RoundedCornerShape(10.dp),
-              onClick = { showDatePicker = true },
-              modifier = Modifier.weight(1f).testTag("date_picker_row"),
+            Row(
+              modifier = Modifier.fillMaxWidth().padding(15.dp),
+              verticalAlignment = Alignment.CenterVertically,
+              horizontalArrangement = Arrangement.SpaceBetween,
             ) {
-              Column(
-                modifier = Modifier.fillMaxWidth().padding(15.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+              Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
               ) {
-                Row(
-                  verticalAlignment = Alignment.CenterVertically,
-                  horizontalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                  Icon(
-                    imageVector = Icons.Outlined.CalendarMonth,
-                    contentDescription = null,
-                    tint = palette.primaryAccent,
-                    modifier = Modifier.size(17.dp),
-                  )
+                Icon(
+                  imageVector = Icons.Outlined.CalendarMonth,
+                  contentDescription = null,
+                  tint = palette.primaryAccent,
+                  modifier = Modifier.size(20.dp),
+                )
+                Column {
                   Text(
                     text = stringResource(R.string.field_date_label).uppercase(),
                     style = MaterialTheme.typography.labelSmall,
-                    color = palette.textSecondary.copy(alpha = 0.75f),
-                  )
-                }
-                Text(
-                  text = state.date.formatWithWeekday(),
-                  style = MaterialTheme.typography.titleMedium.tabular(),
-                  color = palette.textPrimary,
-                )
-              }
-            }
-
-            GlassSurface(
-              level = GlassLevel.CARD,
-              shape = RoundedCornerShape(10.dp),
-              tintOverlay = if (state.hasExplicitTime) palette.primaryAccent else null,
-              onClick = {
-                if (state.hasExplicitTime) {
-                  showTimePicker = true
-                } else {
-                  viewModel.onExplicitTimeToggled(true)
-                  showTimePicker = true
-                }
-              },
-              modifier = Modifier.weight(1f).testTag("time_picker_row"),
-            ) {
-              Column(
-                modifier = Modifier.fillMaxWidth().padding(15.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-              ) {
-                Row(
-                  verticalAlignment = Alignment.CenterVertically,
-                  horizontalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                  Icon(
-                    imageVector = Icons.Outlined.Schedule,
-                    contentDescription = null,
-                    tint = palette.primaryAccent,
-                    modifier = Modifier.size(17.dp),
+                    color = palette.textSecondary,
                   )
                   Text(
-                    text = stringResource(R.string.field_time_label).uppercase(),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = palette.textSecondary.copy(alpha = 0.75f),
+                    text = state.date.formatWithWeekday(),
+                    style = MaterialTheme.typography.titleMedium.tabular(),
+                    color = palette.textPrimary,
                   )
                 }
-                Text(
-                  text =
-                    if (state.hasExplicitTime) "${state.time.format12Hour()} IST"
-                    else "${state.defaultTime.format12Hour()} (Auto)",
-                  style = MaterialTheme.typography.titleMedium.tabular(),
-                  color = palette.textPrimary,
-                )
               }
+              Text(
+                text = strings.tapToCustomize,
+                style = MaterialTheme.typography.labelMedium,
+                color = palette.primaryAccent,
+              )
             }
           }
 
-          GlassSurface(
-            level = GlassLevel.CARD,
-            shape = RoundedCornerShape(10.dp),
-          ) {
-            Column(
-              modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
-              verticalArrangement = Arrangement.spacedBy(6.dp),
+          AnimatedVisibility(visible = isYearKnownCategory) {
+            GlassSurface(
+              level = GlassLevel.CARD,
+              shape = RoundedCornerShape(16.dp),
             ) {
               Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
               ) {
                 Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
                   Text(
-                    text = stringResource(R.string.field_specific_time_toggle),
+                    text = "Year known",
                     style = MaterialTheme.typography.bodyLarge,
                     color = palette.textPrimary,
                   )
                   Text(
                     text =
-                      if (state.hasExplicitTime) "Fires at chosen IST time"
-                      else "Date-only • uses ${state.defaultTime.format12Hour()} IST",
-                    style = MaterialTheme.typography.bodySmall.tabular(),
-                    color = palette.textSecondary.copy(alpha = 0.75f),
+                      if (isBirthdayCategory) "Shows age on upcoming birthday"
+                      else "Shows years completed",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = palette.textSecondary,
                   )
                 }
                 GlassSwitch(
-                  checked = state.hasExplicitTime,
-                  onCheckedChange = viewModel::onExplicitTimeToggled,
-                  modifier = Modifier.testTag("specific_time_switch"),
+                  checked = state.yearKnown,
+                  onCheckedChange = viewModel::onYearKnownChanged,
+                  modifier = Modifier.testTag("year_known_switch"),
                 )
-              }
-
-              AnimatedVisibility(
-                visible =
-                  state.category == ReminderCategory.BIRTHDAY ||
-                    state.category == ReminderCategory.ANNIVERSARY,
-              ) {
-                Column {
-                  Box(
-                    modifier =
-                      Modifier.fillMaxWidth()
-                        .padding(vertical = 4.dp)
-                        .height(1.dp)
-                        .background(palette.glassBorderBottom),
-                  )
-                  Row(
-                    modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                  ) {
-                    Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
-                      Text(
-                        text = "Year known",
-                        style = MaterialTheme.typography.bodyLarge,
-                        color = palette.textPrimary,
-                      )
-                      Text(
-                        text =
-                          if (state.category == ReminderCategory.BIRTHDAY)
-                            "Shows age on upcoming birthday"
-                          else "Shows years completed",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = palette.textSecondary.copy(alpha = 0.75f),
-                      )
-                    }
-                    GlassSwitch(
-                      checked = state.yearKnown,
-                      onCheckedChange = viewModel::onYearKnownChanged,
-                      modifier = Modifier.testTag("year_known_switch"),
-                    )
-                  }
-                }
               }
             }
           }
         }
 
-        // Repeat Rule Section
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        // 4. Essential: Repeat Rule (full-bleed horizontal row with peek)
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
           Text(
             text = stringResource(R.string.field_repeat_label).uppercase(),
             style = MaterialTheme.typography.titleSmall,
-            color = palette.textSecondary.copy(alpha = 0.72f),
+            color = palette.textSecondary,
+            modifier = Modifier.padding(horizontal = 20.dp),
           )
 
-          Row(
-            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+          LazyRow(
+            contentPadding = PaddingValues(horizontal = 20.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
           ) {
-            RepeatRuleType.entries.forEach { rule ->
+            items(RepeatRuleType.entries, key = { it.name }) { rule ->
               val selected = state.repeatRule == rule
               GlassSurface(
                 level = if (selected) GlassLevel.BAR else GlassLevel.CARD,
-                shape = RoundedCornerShape(6.dp),
+                shape = RoundedCornerShape(12.dp),
                 tintOverlay = if (selected) palette.primaryAccent else null,
                 accentBorder = if (selected) palette.primaryAccent.copy(alpha = 0.6f) else null,
                 onClick = { viewModel.onRepeatRuleSelected(rule) },
@@ -705,6 +579,7 @@ fun ReminderEditorSheetContent(
                   text = repeatRuleLabel(rule),
                   style = MaterialTheme.typography.labelMedium,
                   color = if (selected) palette.primaryAccent else palette.textPrimary,
+                  maxLines = 1,
                   modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp),
                 )
               }
@@ -713,10 +588,11 @@ fun ReminderEditorSheetContent(
 
           AnimatedVisibility(
             visible = state.repeatRule == RepeatRuleType.WEEKLY,
-            enter = fadeIn() + expandVertically(),
-            exit = fadeOut() + shrinkVertically(),
+            enter = fadeIn(tween(160)) + expandVertically(tween(180)),
+            exit = fadeOut(tween(140)) + shrinkVertically(tween(160)),
+            modifier = Modifier.padding(horizontal = 20.dp),
           ) {
-            GlassSurface(level = GlassLevel.CARD) {
+            GlassSurface(level = GlassLevel.CARD, shape = RoundedCornerShape(16.dp)) {
               Column(modifier = Modifier.fillMaxWidth().padding(16.dp)) {
                 Text(
                   text = "Repeat on",
@@ -735,30 +611,30 @@ fun ReminderEditorSheetContent(
                         targetValue =
                           if (selected) palette.primaryAccent
                           else palette.cardGlassBase.copy(alpha = if (palette.isDark) 0.12f else 0.6f),
-                        animationSpec = tween(180),
+                        animationSpec = tween(160),
                         label = "weekday_bg",
                       )
                     val dayBorder by
                       animateColorAsState(
                         targetValue = if (selected) palette.primaryAccent else palette.glassBorderBottom,
-                        animationSpec = tween(180),
+                        animationSpec = tween(160),
                         label = "weekday_border",
                       )
                     val dayFg by
                       animateColorAsState(
                         targetValue = if (selected) palette.onPrimaryAccent else palette.textPrimary,
-                        animationSpec = tween(180),
+                        animationSpec = tween(160),
                         label = "weekday_fg",
                       )
                     Box(
                       modifier =
                         Modifier.size(40.dp)
-                          .clip(RoundedCornerShape(8.dp))
+                          .clip(RoundedCornerShape(12.dp))
                           .background(dayBg)
                           .border(
                             width = 1.dp,
                             color = dayBorder,
-                            shape = RoundedCornerShape(8.dp),
+                            shape = RoundedCornerShape(12.dp),
                           )
                           .clickable { viewModel.onWeekdayToggled(day) }
                           .testTag("weekday_${day.name.lowercase()}"),
@@ -778,10 +654,11 @@ fun ReminderEditorSheetContent(
 
           AnimatedVisibility(
             visible = state.repeatRule == RepeatRuleType.EVERY_N_DAYS,
-            enter = fadeIn() + expandVertically(),
-            exit = fadeOut() + shrinkVertically(),
+            enter = fadeIn(tween(160)) + expandVertically(tween(180)),
+            exit = fadeOut(tween(140)) + shrinkVertically(tween(160)),
+            modifier = Modifier.padding(horizontal = 20.dp),
           ) {
-            GlassSurface(level = GlassLevel.CARD) {
+            GlassSurface(level = GlassLevel.CARD, shape = RoundedCornerShape(16.dp)) {
               Row(
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -830,264 +707,322 @@ fun ReminderEditorSheetContent(
           }
         }
 
-        // Offsets Section
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-          Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
-          ) {
-            Text(
-              text = "WHEN TO REMIND YOU",
-              style = MaterialTheme.typography.titleSmall,
-              color = palette.textSecondary.copy(alpha = 0.72f),
-            )
-            TextButton(
-              onClick = { showCustomOffsetDialog = true },
-              modifier = Modifier.minimumInteractiveComponentSize().testTag("add_custom_offset_button"),
-            ) {
-              Icon(
-                imageVector = Icons.Rounded.Add,
-                contentDescription = null,
-                tint = palette.primaryAccent,
-                modifier = Modifier.size(16.dp),
-              )
-              Spacer(modifier = Modifier.size(4.dp))
-              Text("Add custom", color = palette.primaryAccent)
-            }
-          }
-
-          GlassSurface(level = GlassLevel.CARD) {
-            Column(modifier = Modifier.fillMaxWidth()) {
-              state.offsets.forEachIndexed { index, offset ->
-                val isCustom = offset.isCustomOffset()
-                val label = OffsetCalculator.labelFor(offset)
-                Row(
-                  modifier =
-                    Modifier.fillMaxWidth()
-                      .clickable {
-                        viewModel.onOffsetEnabledChanged(index, !offset.isEnabled)
-                      }
-                      .minimumInteractiveComponentSize()
-                      .padding(start = 14.dp, end = 10.dp, top = 10.dp, bottom = 10.dp)
-                      .testTag("offset_row_$index"),
-                  verticalAlignment = Alignment.CenterVertically,
-                ) {
-                  AnimatedCheckmark(
-                    checked = offset.isEnabled,
-                    size = 24.dp,
-                  )
-
-                  Spacer(modifier = Modifier.width(12.dp))
-
-                  Column(modifier = Modifier.weight(1f).padding(end = 6.dp)) {
-                    Text(
-                      text = label,
-                      style = MaterialTheme.typography.bodyLarge,
-                      color =
-                        if (offset.isEnabled) palette.textPrimary
-                        else palette.textSecondary.copy(alpha = 0.72f),
-                    )
-                    if (offset.isFallback8Am()) {
-                      Text(
-                        text = "Only fires if none of the above alerts fired",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = palette.textSecondary.copy(alpha = 0.72f),
-                      )
-                    }
-                  }
-
-                  val isAlarm = offset.deliveryChannel == DeliveryChannel.ALARM
-                  Box(
-                    modifier =
-                      Modifier.clip(RoundedCornerShape(6.dp))
-                        .background(
-                          if (isAlarm) palette.primaryAccent.copy(alpha = 0.16f)
-                          else palette.cardGlassBase.copy(alpha = if (palette.isDark) 0.12f else 0.5f)
-                        )
-                        .border(
-                          1.dp,
-                          if (isAlarm) palette.primaryAccent.copy(alpha = 0.35f)
-                          else palette.glassBorderBottom,
-                          RoundedCornerShape(6.dp),
-                        )
-                        .clickable { viewModel.onOffsetChannelToggled(index) }
-                        .minimumInteractiveComponentSize()
-                        .padding(horizontal = 10.dp, vertical = 6.dp)
-                        .testTag("offset_channel_toggle_$index"),
-                    contentAlignment = Alignment.Center,
-                  ) {
-                    Row(
-                      verticalAlignment = Alignment.CenterVertically,
-                      horizontalArrangement = Arrangement.spacedBy(4.dp),
-                    ) {
-                      Icon(
-                        imageVector =
-                          if (isAlarm) Icons.Outlined.Alarm
-                          else Icons.Outlined.NotificationsNone,
-                        contentDescription = null,
-                        tint = if (isAlarm) palette.primaryAccent else palette.textSecondary,
-                        modifier = Modifier.size(14.dp),
-                      )
-                      Text(
-                        text = if (isAlarm) "Alarm" else "Notify",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = if (isAlarm) palette.primaryAccent else palette.textSecondary,
-                      )
-                    }
-                  }
-
-                  if (isCustom || offset.isEnabled) {
-                    IconButton(
-                      onClick = { viewModel.onRemoveOffset(index) },
-                      modifier =
-                        Modifier.minimumInteractiveComponentSize()
-                          .testTag("offset_remove_$index"),
-                    ) {
-                      Icon(
-                        imageVector = Icons.Rounded.Close,
-                        contentDescription = "Remove offset",
-                        tint = palette.textSecondary,
-                        modifier = Modifier.size(16.dp),
-                      )
-                    }
-                  }
-                }
-                if (index < state.offsets.lastIndex) {
-                  Box(
-                    modifier =
-                      Modifier.fillMaxWidth()
-                        .padding(horizontal = 16.dp)
-                        .height(1.dp)
-                        .background(palette.glassBorderBottom)
-                  )
-                }
-              }
-            }
-          }
-        }
-
-        // Live Timeline Preview Glass Card
+        // Clean, plain-language next-alert summary (replaces technical timeline & hides false empty warnings)
         GlassSurface(
           level = GlassLevel.CARD,
+          shape = RoundedCornerShape(16.dp),
           tintOverlay = palette.primaryAccent,
           accentBorder = palette.primaryAccent.copy(alpha = 0.35f),
-          modifier = Modifier.fillMaxWidth().testTag("live_preview_card"),
+          modifier =
+            Modifier.fillMaxWidth()
+              .padding(horizontal = 20.dp)
+              .testTag("live_preview_card"),
         ) {
-          Column(
-            modifier = Modifier.fillMaxWidth().padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+          Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+          ) {
+            Icon(
+              imageVector = Icons.Outlined.NotificationsActive,
+              contentDescription = null,
+              tint = palette.primaryAccent,
+              modifier = Modifier.size(18.dp),
+            )
+            Text(
+              text = strings.nextAlertLabel(nextAlertSummary),
+              style = MaterialTheme.typography.bodyMedium.tabular().copy(fontWeight = FontWeight.Medium),
+              color = palette.textPrimary,
+              softWrap = true,
+            )
+          }
+        }
+
+        // 5. Collapsible Advanced Section: Specific time, When to remind you (deduplicated & clean), Notes
+        Column(
+          modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp),
+          verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+          GlassSurface(
+            level = GlassLevel.CARD,
+            shape = RoundedCornerShape(16.dp),
+            onClick = { advancedExpanded = !advancedExpanded },
+            modifier =
+              Modifier.fillMaxWidth()
+                .minimumInteractiveComponentSize()
+                .testTag("editor_advanced_toggle"),
           ) {
             Row(
+              modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
               verticalAlignment = Alignment.CenterVertically,
-              horizontalArrangement = Arrangement.spacedBy(8.dp),
+              horizontalArrangement = Arrangement.SpaceBetween,
             ) {
+              Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+                Text(
+                  text = strings.advancedSection,
+                  style = MaterialTheme.typography.titleMedium,
+                  color = palette.textPrimary,
+                )
+                Text(
+                  text = strings.advancedSectionSubtitle,
+                  style = MaterialTheme.typography.bodySmall,
+                  color = palette.textSecondary,
+                )
+              }
               Icon(
-                imageVector = Icons.Outlined.NotificationsActive,
+                imageVector =
+                  if (advancedExpanded) Icons.Rounded.KeyboardArrowUp
+                  else Icons.Rounded.KeyboardArrowDown,
                 contentDescription = null,
-                tint = palette.primaryAccent,
-                modifier = Modifier.size(18.dp),
-              )
-              Text(
-                text = strings.previewTimelineTitle.uppercase(),
-                style = MaterialTheme.typography.titleSmall,
-                color = palette.primaryAccent,
+                tint = palette.textSecondary,
               )
             }
+          }
 
-            Text(
-              text =
-                "${IstDate.fromEpochMillis(previewOccurrenceMillis).formatShort()} • ${IstTime.fromEpochMillis(previewOccurrenceMillis).format12Hour()} IST",
-              style = MaterialTheme.typography.titleMedium.tabular(),
-              color = palette.textPrimary,
-            )
-
-            if (plannedFires.isEmpty()) {
-              Text(
-                text = "No future alerts remain for this date/time (past times are skipped automatically).",
-                style = MaterialTheme.typography.bodySmall,
-                color = palette.textSecondary.copy(alpha = 0.78f),
-              )
-            } else {
-              Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                plannedFires.forEachIndexed { idx, fire ->
+          AnimatedVisibility(
+            visible = advancedExpanded,
+            enter = fadeIn(tween(160)) + expandVertically(tween(180)),
+            exit = fadeOut(tween(140)) + shrinkVertically(tween(160)),
+          ) {
+            Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+              // Specific time switch + time picker row
+              GlassSurface(level = GlassLevel.CARD, shape = RoundedCornerShape(16.dp)) {
+                Column(modifier = Modifier.fillMaxWidth()) {
                   Row(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier =
+                      Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
                   ) {
-                    Column(
-                      horizontalAlignment = Alignment.CenterHorizontally,
-                      modifier = Modifier.width(18.dp),
-                    ) {
+                    Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+                      Text(
+                        text = stringResource(R.string.field_specific_time_toggle),
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = palette.textPrimary,
+                      )
+                      Text(
+                        text =
+                          if (state.hasExplicitTime) "Fires at ${state.time.format12Hour()} IST"
+                          else "Date-only • uses ${state.defaultTime.format12Hour()} IST",
+                        style = MaterialTheme.typography.bodySmall.tabular(),
+                        color = palette.textSecondary,
+                      )
+                    }
+                    GlassSwitch(
+                      checked = state.hasExplicitTime,
+                      onCheckedChange = viewModel::onExplicitTimeToggled,
+                      modifier = Modifier.testTag("specific_time_switch"),
+                    )
+                  }
+
+                  AnimatedVisibility(visible = state.hasExplicitTime) {
+                    Column {
                       Box(
                         modifier =
-                          Modifier.size(8.dp)
-                            .clip(RoundedCornerShape(3.dp))
-                            .background(palette.primaryAccent),
+                          Modifier.fillMaxWidth()
+                            .padding(horizontal = 16.dp)
+                            .height(1.dp)
+                            .background(palette.glassBorderBottom),
                       )
-                      if (idx < plannedFires.lastIndex) {
-                        Box(
-                          modifier =
-                            Modifier.width(1.5.dp)
-                              .height(14.dp)
-                              .background(palette.primaryAccent.copy(alpha = 0.35f)),
+                      Row(
+                        modifier =
+                          Modifier.fillMaxWidth()
+                            .clickable { showTimePicker = true }
+                            .minimumInteractiveComponentSize()
+                            .padding(horizontal = 16.dp, vertical = 12.dp)
+                            .testTag("time_picker_row"),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                      ) {
+                        Row(
+                          verticalAlignment = Alignment.CenterVertically,
+                          horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                          Icon(
+                            imageVector = Icons.Outlined.Schedule,
+                            contentDescription = null,
+                            tint = palette.primaryAccent,
+                            modifier = Modifier.size(18.dp),
+                          )
+                          Text(
+                            text = stringResource(R.string.field_time_label),
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = palette.textPrimary,
+                          )
+                        }
+                        Text(
+                          text = "${state.time.format12Hour()} IST",
+                          style = MaterialTheme.typography.titleMedium.tabular(),
+                          color = palette.primaryAccent,
                         )
                       }
                     }
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(
-                      text = fire.label,
-                      style = MaterialTheme.typography.bodySmall,
-                      color = palette.textPrimary,
-                      modifier = Modifier.weight(1f).padding(end = 8.dp),
+                  }
+                }
+              }
+
+              // Simplified When to remind you (checkbox + label + single alarm/notify toggle + custom delete only)
+              Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(
+                  modifier = Modifier.fillMaxWidth(),
+                  verticalAlignment = Alignment.CenterVertically,
+                  horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                  Text(
+                    text = "WHEN TO REMIND YOU",
+                    style = MaterialTheme.typography.titleSmall,
+                    color = palette.textSecondary,
+                  )
+                  TextButton(
+                    onClick = { showCustomOffsetDialog = true },
+                    modifier =
+                      Modifier.minimumInteractiveComponentSize()
+                        .testTag("add_custom_offset_button"),
+                  ) {
+                    Icon(
+                      imageVector = Icons.Rounded.Add,
+                      contentDescription = null,
+                      tint = palette.primaryAccent,
+                      modifier = Modifier.size(16.dp),
                     )
-                    Text(
-                      text = OffsetCalculator.formatFirePreview(fire),
-                      style = MaterialTheme.typography.labelSmall.tabular().copy(fontWeight = FontWeight.SemiBold),
-                      color = palette.primaryAccent,
+                    Spacer(modifier = Modifier.size(4.dp))
+                    Text("Add custom", color = palette.primaryAccent)
+                  }
+                }
+
+                GlassSurface(level = GlassLevel.CARD, shape = RoundedCornerShape(16.dp)) {
+                  Column(modifier = Modifier.fillMaxWidth()) {
+                    state.offsets.forEachIndexed { index, offset ->
+                      val isCustom = offset.isCustomOffset()
+                      val label = OffsetCalculator.labelFor(offset, effectiveTime)
+                      val isAlarm = offset.deliveryChannel == DeliveryChannel.ALARM
+
+                      Row(
+                        modifier =
+                          Modifier.fillMaxWidth()
+                            .clickable {
+                              viewModel.onOffsetEnabledChanged(index, !offset.isEnabled)
+                            }
+                            .minimumInteractiveComponentSize()
+                            .padding(start = 14.dp, end = 6.dp, top = 8.dp, bottom = 8.dp)
+                            .testTag("offset_row_$index"),
+                        verticalAlignment = Alignment.CenterVertically,
+                      ) {
+                        AnimatedCheckmark(
+                          checked = offset.isEnabled,
+                          size = 22.dp,
+                        )
+
+                        Spacer(modifier = Modifier.width(12.dp))
+
+                        Column(modifier = Modifier.weight(1f).padding(end = 6.dp)) {
+                          Text(
+                            text = label,
+                            style = MaterialTheme.typography.bodyLarge,
+                            color =
+                              if (offset.isEnabled) palette.textPrimary
+                              else palette.textSecondary,
+                          )
+                          if (offset.isFallback8Am()) {
+                            Text(
+                              text = "Only fires if no earlier alert ran",
+                              style = MaterialTheme.typography.bodySmall,
+                              color = palette.textSecondary,
+                            )
+                          }
+                        }
+
+                        // Single clean Alarm/Notify icon toggle (>= 48dp touch target)
+                        IconButton(
+                          onClick = { viewModel.onOffsetChannelToggled(index) },
+                          modifier =
+                            Modifier.minimumInteractiveComponentSize()
+                              .testTag("offset_channel_toggle_$index"),
+                        ) {
+                          Icon(
+                            imageVector =
+                              if (isAlarm) Icons.Outlined.Alarm
+                              else Icons.Outlined.NotificationsNone,
+                            contentDescription =
+                              if (isAlarm) strings.alarmLabel else strings.notifyLabel,
+                            tint = if (isAlarm) palette.primaryAccent else palette.textSecondary,
+                            modifier = Modifier.size(20.dp),
+                          )
+                        }
+
+                        // Delete icon shown for custom alerts only
+                        if (isCustom) {
+                          IconButton(
+                            onClick = { viewModel.onRemoveOffset(index) },
+                            modifier =
+                              Modifier.minimumInteractiveComponentSize()
+                                .testTag("offset_remove_$index"),
+                          ) {
+                            Icon(
+                              imageVector = Icons.Rounded.Close,
+                              contentDescription = "Remove custom alert",
+                              tint = palette.textSecondary,
+                              modifier = Modifier.size(17.dp),
+                            )
+                          }
+                        }
+                      }
+                      if (index < state.offsets.lastIndex) {
+                        Box(
+                          modifier =
+                            Modifier.fillMaxWidth()
+                              .padding(horizontal = 16.dp)
+                              .height(1.dp)
+                              .background(palette.glassBorderBottom)
+                        )
+                      }
+                    }
+                  }
+                }
+              }
+
+              // Notes field inside Advanced
+              GlassSurface(level = GlassLevel.CARD, shape = RoundedCornerShape(16.dp)) {
+                Column(
+                  modifier = Modifier.fillMaxWidth().padding(16.dp),
+                  verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                  Text(
+                    text = stringResource(R.string.field_note_label).uppercase(),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = palette.textSecondary,
+                  )
+                  Box(modifier = Modifier.fillMaxWidth()) {
+                    if (state.note.isEmpty()) {
+                      Text(
+                        text = stringResource(R.string.field_note_placeholder),
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = palette.textSecondary.copy(alpha = 0.65f),
+                      )
+                    }
+                    BasicTextField(
+                      value = state.note,
+                      onValueChange = viewModel::onNoteChanged,
+                      minLines = 2,
+                      maxLines = 4,
+                      textStyle = MaterialTheme.typography.bodyLarge.copy(color = palette.textPrimary),
+                      cursorBrush = SolidColor(palette.primaryAccent),
+                      modifier = Modifier.fillMaxWidth().testTag("note_input"),
                     )
                   }
                 }
               }
-            }
-          }
-        }
-
-        // Borderless Glass Note Container
-        GlassSurface(level = GlassLevel.CARD) {
-          Column(
-            modifier = Modifier.fillMaxWidth().padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
-          ) {
-            Text(
-              text = stringResource(R.string.field_note_label).uppercase(),
-              style = MaterialTheme.typography.labelSmall,
-              color = palette.textSecondary.copy(alpha = 0.72f),
-            )
-            Box(modifier = Modifier.fillMaxWidth()) {
-              if (state.note.isEmpty()) {
-                Text(
-                  text = stringResource(R.string.field_note_placeholder),
-                  style = MaterialTheme.typography.bodyLarge,
-                  color = palette.textSecondary.copy(alpha = 0.48f),
-                )
-              }
-              BasicTextField(
-                value = state.note,
-                onValueChange = viewModel::onNoteChanged,
-                minLines = 2,
-                maxLines = 4,
-                textStyle = MaterialTheme.typography.bodyLarge.copy(color = palette.textPrimary),
-                cursorBrush = SolidColor(palette.primaryAccent),
-                modifier = Modifier.fillMaxWidth().testTag("note_input"),
-              )
             }
           }
         }
 
         // Active / Paused Switch (edit mode)
         if (state.isEditMode) {
-          GlassSurface(level = GlassLevel.CARD) {
+          GlassSurface(
+            level = GlassLevel.CARD,
+            shape = RoundedCornerShape(16.dp),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp),
+          ) {
             Row(
               modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
               verticalAlignment = Alignment.CenterVertically,
@@ -1104,7 +1039,7 @@ fun ReminderEditorSheetContent(
                     if (state.isActive) "Active and scheduled"
                     else "Paused until you resume it",
                   style = MaterialTheme.typography.bodySmall,
-                  color = palette.textSecondary.copy(alpha = 0.75f),
+                  color = palette.textSecondary,
                 )
               }
               GlassSwitch(
@@ -1116,11 +1051,15 @@ fun ReminderEditorSheetContent(
           }
         }
 
-        // Single Occurrence Actions
+        // Single Occurrence Actions (edit mode)
         if (state.isEditMode && state.repeatRule != RepeatRuleType.NONE) {
           GlassSurface(
             level = GlassLevel.CARD,
-            modifier = Modifier.fillMaxWidth().testTag("single_occurrence_card"),
+            shape = RoundedCornerShape(16.dp),
+            modifier =
+              Modifier.fillMaxWidth()
+                .padding(horizontal = 20.dp)
+                .testTag("single_occurrence_card"),
           ) {
             Column(
               modifier = Modifier.fillMaxWidth().padding(16.dp),
@@ -1129,7 +1068,7 @@ fun ReminderEditorSheetContent(
               Text(
                 text = "THIS OCCURRENCE ONLY",
                 style = MaterialTheme.typography.titleSmall,
-                color = palette.textSecondary.copy(alpha = 0.78f),
+                color = palette.textSecondary,
               )
               Text(
                 text =
@@ -1137,7 +1076,7 @@ fun ReminderEditorSheetContent(
                     "Moved once without changing your future repeat schedule."
                   else "Skip or reschedule only the current occurrence without changing the series.",
                 style = MaterialTheme.typography.bodySmall,
-                color = palette.textSecondary.copy(alpha = 0.75f),
+                color = palette.textSecondary,
               )
               Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -1175,7 +1114,10 @@ fun ReminderEditorSheetContent(
             icon = Icons.Outlined.CardGiftcard,
             isPrimary = false,
             onClick = { showSendWishDialog = true },
-            modifier = Modifier.fillMaxWidth().testTag("editor_send_wish_button"),
+            modifier =
+              Modifier.fillMaxWidth()
+                .padding(horizontal = 20.dp)
+                .testTag("editor_send_wish_button"),
           )
         }
 
@@ -1183,10 +1125,10 @@ fun ReminderEditorSheetContent(
       }
     }
 
-    // Pinned Bottom Glowing Save Pill Footer
+    // Pinned Bottom Save CTA Footer
     GlassSurface(
       level = GlassLevel.BAR,
-      shape = RoundedCornerShape(topStart = 14.dp, topEnd = 14.dp),
+      shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
     ) {
       Box(
         modifier =
@@ -1269,7 +1211,7 @@ fun ReminderEditorSheetContent(
     Dialog(onDismissRequest = { showDeleteConfirm = false }) {
       GlassSurface(
         level = GlassLevel.DIALOG,
-        shape = RoundedCornerShape(12.dp),
+        shape = RoundedCornerShape(24.dp),
       ) {
         Column(
           modifier = Modifier.fillMaxWidth().padding(22.dp),
@@ -1354,7 +1296,7 @@ private fun AddCustomOffsetDialog(
   Dialog(onDismissRequest = onDismiss) {
     GlassSurface(
       level = GlassLevel.DIALOG,
-      shape = RoundedCornerShape(12.dp),
+      shape = RoundedCornerShape(24.dp),
     ) {
       Column(
         modifier = Modifier.fillMaxWidth().padding(20.dp),
@@ -1370,9 +1312,9 @@ private fun AddCustomOffsetDialog(
         Row(
           modifier =
             Modifier.fillMaxWidth()
-              .clip(RoundedCornerShape(8.dp))
+              .clip(RoundedCornerShape(12.dp))
               .background(palette.cardGlassBase.copy(alpha = if (palette.isDark) 0.14f else 0.55f))
-              .border(1.dp, palette.glassBorderBottom, RoundedCornerShape(8.dp))
+              .border(1.dp, palette.glassBorderBottom, RoundedCornerShape(12.dp))
               .padding(4.dp),
           horizontalArrangement = Arrangement.spacedBy(4.dp),
         ) {
@@ -1381,7 +1323,7 @@ private fun AddCustomOffsetDialog(
             Box(
               modifier =
                 Modifier.weight(1f)
-                  .clip(RoundedCornerShape(6.dp))
+                  .clip(RoundedCornerShape(12.dp))
                   .background(if (selected) palette.primaryAccent else Color.Transparent)
                   .clickable { isExactMode = exact }
                   .padding(vertical = 8.dp),
@@ -1398,17 +1340,17 @@ private fun AddCustomOffsetDialog(
 
         AnimatedContent(
           targetState = isExactMode,
-          transitionSpec = { fadeIn() togetherWith fadeOut() },
+          transitionSpec = { fadeIn(tween(150)) togetherWith fadeOut(tween(120)) },
           label = "custom_offset_mode",
         ) { exactMode ->
           if (!exactMode) {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-              GlassSurface(level = GlassLevel.CARD, shape = RoundedCornerShape(8.dp)) {
+              GlassSurface(level = GlassLevel.CARD, shape = RoundedCornerShape(12.dp)) {
                 Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp)) {
                   Text(
                     text = "AMOUNT",
                     style = MaterialTheme.typography.labelSmall,
-                    color = palette.textSecondary.copy(alpha = 0.72f),
+                    color = palette.textSecondary,
                   )
                   BasicTextField(
                     value = relativeAmountText,
@@ -1438,7 +1380,7 @@ private fun AddCustomOffsetDialog(
                   Box(
                     modifier =
                       Modifier.weight(1f)
-                        .clip(RoundedCornerShape(6.dp))
+                        .clip(RoundedCornerShape(12.dp))
                         .background(
                           if (selected) palette.primaryAccent.copy(alpha = 0.18f)
                           else palette.cardGlassBase.copy(alpha = if (palette.isDark) 0.10f else 0.50f)
@@ -1446,7 +1388,7 @@ private fun AddCustomOffsetDialog(
                         .border(
                           1.dp,
                           if (selected) palette.primaryAccent else palette.glassBorderBottom,
-                          RoundedCornerShape(6.dp),
+                          RoundedCornerShape(12.dp),
                         )
                         .clickable { relativeUnit = unitType }
                         .padding(vertical = 8.dp),
@@ -1483,9 +1425,9 @@ private fun AddCustomOffsetDialog(
         Row(
           modifier =
             Modifier.fillMaxWidth()
-              .clip(RoundedCornerShape(8.dp))
+              .clip(RoundedCornerShape(12.dp))
               .background(palette.cardGlassBase.copy(alpha = if (palette.isDark) 0.14f else 0.55f))
-              .border(1.dp, palette.glassBorderBottom, RoundedCornerShape(8.dp))
+              .border(1.dp, palette.glassBorderBottom, RoundedCornerShape(12.dp))
               .padding(4.dp),
           horizontalArrangement = Arrangement.spacedBy(4.dp),
         ) {
@@ -1494,7 +1436,7 @@ private fun AddCustomOffsetDialog(
             Box(
               modifier =
                 Modifier.weight(1f)
-                  .clip(RoundedCornerShape(6.dp))
+                  .clip(RoundedCornerShape(12.dp))
                   .background(if (selected) palette.primaryAccent else Color.Transparent)
                   .clickable { channel = ch }
                   .padding(vertical = 8.dp),

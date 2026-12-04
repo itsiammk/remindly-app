@@ -44,11 +44,11 @@ val LocalAppDisplaySize = staticCompositionLocalOf { AppDisplaySize.MEDIUM }
 
 val RemindlyShapes =
   Shapes(
-    extraSmall = RoundedCornerShape(4.dp),
-    small = RoundedCornerShape(6.dp),
-    medium = RoundedCornerShape(8.dp),
-    large = RoundedCornerShape(10.dp),
-    extraLarge = RoundedCornerShape(12.dp),
+    extraSmall = RoundedCornerShape(8.dp),
+    small = RoundedCornerShape(12.dp),
+    medium = RoundedCornerShape(16.dp),
+    large = RoundedCornerShape(20.dp),
+    extraLarge = RoundedCornerShape(24.dp),
   )
 
 private fun readSystemReducedMotion(context: Context): Boolean =
@@ -97,7 +97,7 @@ fun RemindlyTheme(
   val systemPowerSave = remember(context) { readPowerSaveMode(context) }
   val systemReducedMotion = remember(context) { readSystemReducedMotion(context) }
   val effectiveLowPower = lowPowerVisuals || systemPowerSave
-  val animDuration = if (systemReducedMotion) 0 else 300
+  val animDuration = if (systemReducedMotion) 0 else 180
   val colorSpec = tween<Color>(animDuration)
 
   val animBg by animateColorAsState(targetPalette.background, colorSpec, label = "theme_bg")

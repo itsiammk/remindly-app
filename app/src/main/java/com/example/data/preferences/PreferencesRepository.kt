@@ -63,7 +63,7 @@ class PreferencesRepository(private val context: Context) {
         prefs[Keys.ACCENT_PALETTE]?.let { runCatching { AccentPalette.valueOf(it) }.getOrNull() }
           ?: AccentPalette.SAGE
       val lowPowerVisuals = prefs[Keys.LOW_POWER_VISUALS] ?: false
-      val defaultHour = (prefs[Keys.DEFAULT_HOUR] ?: 0).coerceIn(0, 23)
+      val defaultHour = (prefs[Keys.DEFAULT_HOUR] ?: 9).coerceIn(0, 23)
       val defaultMinute = (prefs[Keys.DEFAULT_MINUTE] ?: 0).coerceIn(0, 59)
       val alarmSound =
         prefs[Keys.ALARM_SOUND]?.let { runCatching { AlarmSoundOption.valueOf(it) }.getOrNull() }
@@ -93,9 +93,9 @@ class PreferencesRepository(private val context: Context) {
         defaultDeliveryChannel = defaultChannel,
         hasCompletedOnboarding = onboardingCompleted,
         defaultInclude1DayBefore = prefs[Keys.DEFAULT_1_DAY_BEFORE] ?: true,
-        defaultInclude4HoursBefore = prefs[Keys.DEFAULT_4_HOURS_BEFORE] ?: true,
-        defaultInclude5MinutesBefore = prefs[Keys.DEFAULT_5_MINUTES_BEFORE] ?: true,
-        defaultIncludeFallback8Am = prefs[Keys.DEFAULT_FALLBACK_8AM] ?: true,
+        defaultInclude4HoursBefore = prefs[Keys.DEFAULT_4_HOURS_BEFORE] ?: false,
+        defaultInclude5MinutesBefore = prefs[Keys.DEFAULT_5_MINUTES_BEFORE] ?: false,
+        defaultIncludeFallback8Am = prefs[Keys.DEFAULT_FALLBACK_8AM] ?: false,
         defaultIncludeAtTimeForTimed = prefs[Keys.DEFAULT_AT_TIME_FOR_TIMED] ?: true,
         cancelRemainingOffsetsOnDone = prefs[Keys.CANCEL_OFFSETS_ON_DONE] ?: true,
         weeklyBackupReminderEnabled = prefs[Keys.WEEKLY_BACKUP_ENABLED] ?: true,

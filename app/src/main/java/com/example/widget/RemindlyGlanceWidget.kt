@@ -161,14 +161,14 @@ private fun WidgetContent(
     modifier =
       GlanceModifier.fillMaxSize()
         .background(ColorProvider(borderTint))
-        .cornerRadius(28.dp)
+        .cornerRadius(24.dp)
         .padding(1.dp),
   ) {
     Column(
       modifier =
         GlanceModifier.fillMaxSize()
           .background(ColorProvider(outerBg))
-          .cornerRadius(27.dp)
+          .cornerRadius(23.dp)
           .padding(14.dp),
     ) {
       // Header
@@ -210,7 +210,7 @@ private fun WidgetContent(
         Box(
           modifier =
             GlanceModifier.background(ColorProvider(palette.primaryAccent))
-              .cornerRadius(16.dp)
+              .cornerRadius(12.dp)
               .clickable(actionStartActivity(addReminderIntent))
               .padding(horizontal = 11.dp, vertical = 6.dp),
           contentAlignment = Alignment.Center,
@@ -234,7 +234,7 @@ private fun WidgetContent(
           modifier =
             GlanceModifier.fillMaxSize()
               .background(ColorProvider(rowBg))
-              .cornerRadius(18.dp)
+              .cornerRadius(16.dp)
               .clickable(actionStartActivity(addReminderIntent))
               .padding(12.dp),
           contentAlignment = Alignment.Center,
@@ -290,8 +290,8 @@ private fun WidgetReminderRow(
       isMissed -> strings.missedBadge
       isToday && milestone != null -> "Today • $milestone"
       isToday -> "Today"
-      milestone != null -> "${occDate.formatDayMonth()} • $daysLabel • $milestone"
-      else -> "${occDate.formatDayMonth()} • $daysLabel"
+      milestone != null -> "${occDate.formatCompactWithWeekday()} • $daysLabel • $milestone"
+      else -> "${occDate.formatCompactWithWeekday()} • $daysLabel"
     }
   val dotColor =
     when {
@@ -363,7 +363,7 @@ private fun WidgetReminderRow(
     Box(
       modifier =
         GlanceModifier.background(ColorProvider(palette.primaryAccent.copy(alpha = 0.18f)))
-          .cornerRadius(10.dp)
+          .cornerRadius(12.dp)
           .clickable(
             actionRunCallback<MarkDoneWidgetAction>(
               actionParametersOf(WidgetReminderIdKey to reminder.id)

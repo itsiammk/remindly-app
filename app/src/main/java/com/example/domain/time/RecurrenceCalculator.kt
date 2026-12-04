@@ -176,7 +176,8 @@ object RecurrenceCalculator {
   }
 
   /**
-   * Human-friendly chip text showing how many days remain (or how overdue it is).
+   * Unified human-friendly label showing how many IST calendar days remain (or how overdue it is).
+   * Always returns exact days (e.g., "In 46 days") rather than approximate months.
    */
   fun daysLeftLabel(
     reminder: Reminder,
@@ -197,11 +198,7 @@ object RecurrenceCalculator {
         }
       }
       dayDelta == 1 -> "Tomorrow"
-      dayDelta in 2..30 -> "In $dayDelta days"
-      else -> {
-        val months = dayDelta / 30
-        if (months == 1) "In ~1 mo" else "In ~$months mos"
-      }
+      else -> "In $dayDelta days"
     }
   }
 
@@ -248,31 +245,33 @@ object RecurrenceCalculator {
     }
 
   /**
-   * Compact tabular countdown label (e.g., "in 2h 14m", "in 45m", "in 3d", or "2h overdue").
+   * Shared countdown label using IST calendar-day boundaries for future/past days and tabular
+   * hours/minutes for same-day alerts so hero banner, cards, and notifications always agree.
    */
   fun countdownLabel(
     targetEpochMillis: Long,
     nowMillis: Long = System.currentTimeMillis(),
   ): String {
+    val todayIst = IstDate.today(nowMillis)
+    val targetDate = IstDate.fromEpochMillis(targetEpochMillis)
+    val dayDelta = todayIst.daysUntil(targetDate)
+
+    if (dayDelta > 1) return "In $dayDelta days"
+    if (dayDelta == 1) return "Tomorrow"
+    if (dayDelta == -1) return "Yesterday"
+    if (dayDelta < -1) return "${-dayDelta}d overdue"
+
     val diffMillis = targetEpochMillis - nowMillis
     if (diffMillis < -60_000L) {
       val overdueMins = (-diffMillis) / 60_000L
       val hours = overdueMins / 60L
-      val days = hours / 24L
-      return when {
-        days >= 1L -> "${days}d overdue"
-        hours >= 1L -> "${hours}h ${overdueMins % 60L}m overdue"
-        else -> "${overdueMins}m overdue"
-      }
+      return if (hours >= 1L) "${hours}h ${overdueMins % 60L}m overdue" else "${overdueMins}m overdue"
     }
     if (diffMillis <= 60_000L) return "now"
     val totalMins = diffMillis / 60_000L
-    val days = totalMins / (60L * 24L)
-    val hours = (totalMins % (60L * 24L)) / 60L
+    val hours = totalMins / 60L
     val mins = totalMins % 60L
     return when {
-      days >= 2L -> "in ${days}d"
-      days == 1L -> if (hours > 0L) "in 1d ${hours}h" else "in 1d"
       hours >= 1L -> if (mins > 0L) "in ${hours}h ${mins}m" else "in ${hours}h"
       else -> "in ${mins}m"
     }

@@ -21,6 +21,10 @@ class OffsetCalculatorTest {
       ReminderOffset.defaultOffsets(
         channel = DeliveryChannel.NOTIFICATION,
         includeAtTime = true,
+        include1DayBefore = true,
+        include4HoursBefore = true,
+        include5MinutesBefore = true,
+        includeFallback8Am = true,
       )
     val planned = OffsetCalculator.planFutureOffsets(offsets, occurrence, now)
 
@@ -80,5 +84,28 @@ class OffsetCalculatorTest {
     assertEquals("3 days before", planned[0].label)
     assertEquals(customExactMillis, planned[1].fireAtMillis)
     assertTrue(OffsetCalculator.formatFirePreview(planned[0]).contains("IST (Alarm)"))
+  }
+
+  @Test
+  fun `default birthday offsets only enable at 9 AM and 1 day before and deduplicate duplicates`() {
+    val defaults = ReminderOffset.defaultOffsets(includeAtTime = true)
+    val enabled = defaults.filter { it.isEnabled }
+    assertEquals(2, enabled.size)
+    assertEquals(
+      "On the day at 9:00 AM",
+      OffsetCalculator.labelFor(enabled[0], com.example.domain.time.IstTime(9, 0)),
+    )
+    assertEquals("1 day before", OffsetCalculator.labelFor(enabled[1]))
+
+    val duplicated =
+      listOf(
+        ReminderOffset(offsetType = OffsetType.HOURS_BEFORE, offsetValue = 4, isEnabled = false),
+        ReminderOffset(offsetType = OffsetType.HOURS_BEFORE, offsetValue = 4, isEnabled = true),
+        ReminderOffset(offsetType = OffsetType.MINUTES_BEFORE, offsetValue = 5, isEnabled = false),
+        ReminderOffset(offsetType = OffsetType.MINUTES_BEFORE, offsetValue = 5, isEnabled = false),
+      )
+    val collapsed = OffsetCalculator.deduplicateOffsets(duplicated)
+    assertEquals(2, collapsed.size)
+    assertTrue(collapsed.first { it.isPreset4HoursBefore() }.isEnabled)
   }
 }

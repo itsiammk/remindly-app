@@ -80,6 +80,15 @@ data class IstDate(
 
   fun formatWithWeekday(): String = "${weekday().shortLabel}, ${formatShort()}"
 
+  fun formatCompactWithWeekday(referenceYear: Int = today().year): String =
+    if (year == referenceYear) {
+      "${weekday().shortLabel}, $day ${MONTH_NAMES[month - 1]}"
+    } else {
+      "${weekday().shortLabel}, $day ${MONTH_NAMES[month - 1]} $year"
+    }
+
+  fun formatMonthYearFull(): String = "${FULL_MONTH_NAMES[month - 1]} $year"
+
   fun formatDayMonth(): String = "$day ${MONTH_NAMES[month - 1]}"
 
   fun toEpochMillis(hour: Int, minute: Int): Long = toCalendar(hour, minute).timeInMillis
@@ -100,6 +109,21 @@ data class IstDate(
     private const val MILLIS_PER_DAY = 86_400_000L
     private val MONTH_NAMES =
       listOf("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
+    private val FULL_MONTH_NAMES =
+      listOf(
+        "January",
+        "February",
+        "March",
+        "April",
+        "May",
+        "June",
+        "July",
+        "August",
+        "September",
+        "October",
+        "November",
+        "December",
+      )
 
     fun today(nowMillis: Long = System.currentTimeMillis()): IstDate = fromEpochMillis(nowMillis)
 

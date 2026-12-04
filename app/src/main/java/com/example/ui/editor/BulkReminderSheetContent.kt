@@ -1,11 +1,14 @@
 package com.example.ui.editor
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -25,19 +28,17 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.outlined.Alarm
 import androidx.compose.material.icons.outlined.CalendarMonth
+import androidx.compose.material.icons.outlined.ContentPaste
 import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material.icons.outlined.NotificationsNone
 import androidx.compose.material.icons.outlined.Repeat
 import androidx.compose.material.icons.outlined.Schedule
-import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
@@ -59,15 +60,16 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.domain.model.DeliveryChannel
 import com.example.domain.model.ReminderCategory
 import com.example.domain.model.RepeatRuleType
+import com.example.domain.time.BulkDuplicateReason
 import com.example.domain.time.BulkLineAnalysis
 import com.example.domain.time.BulkLineOutcome
 import com.example.domain.time.IstDate
@@ -76,7 +78,6 @@ import com.example.domain.time.RecurrenceCalculator
 import com.example.ui.components.IstDatePickerDialog
 import com.example.ui.components.IstTimePickerDialog
 import com.example.ui.components.categoryIcon
-import com.example.ui.components.categoryLabel
 import com.example.ui.components.categoryStyle
 import com.example.ui.localization.LocalStrings
 import com.example.ui.theme.GlassLevel
@@ -95,6 +96,7 @@ fun BulkReminderSheetContent(
 ) {
   val palette = LocalRemindlyPalette.current
   val strings = LocalStrings.current
+  val clipboardManager = LocalClipboardManager.current
   val state by viewModel.uiState.collectAsStateWithLifecycle()
 
   var showBatchDatePicker by remember { mutableStateOf(false) }
@@ -109,7 +111,7 @@ fun BulkReminderSheetContent(
       when (event) {
         is BulkEvent.Saved -> {
           savedCountConfirmation = event.count
-          delay(220)
+          delay(180)
           onSaved(event.count)
         }
       }
@@ -134,92 +136,83 @@ fun BulkReminderSheetContent(
             .verticalScroll(rememberScrollState())
             .animateContentSize(spring(dampingRatio = 0.88f, stiffness = Spring.StiffnessMediumLow))
             .padding(horizontal = 20.dp, vertical = 6.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
       ) {
-        // Super clean header row: Quick list / Row builder + Ready badge
-        Row(
-          modifier = Modifier.fillMaxWidth(),
-          horizontalArrangement = Arrangement.SpaceBetween,
-          verticalAlignment = Alignment.CenterVertically,
-        ) {
-          GlassSurface(
-            level = GlassLevel.CARD,
-            shape = RoundedCornerShape(8.dp),
+        if (state.mode == BulkEntryMode.QUICK_LIST) {
+          // Top action bar: "Paste from clipboard" CTA + Ready count badge
+          Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
           ) {
-            Row(
-              modifier = Modifier.padding(3.dp),
-              horizontalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-              BulkEntryMode.entries.forEach { entryMode ->
-                val selected = state.mode == entryMode
-                val label =
-                  if (entryMode == BulkEntryMode.QUICK_LIST) strings.bulkQuickListTab
-                  else strings.bulkCardBuilderTab
-                val segBg by
-                  animateColorAsState(
-                    targetValue =
-                      if (selected) palette.primaryAccent else palette.cardGlassBase.copy(alpha = 0f),
-                    animationSpec = tween(180),
-                    label = "bulk_tab_bg",
-                  )
-                val segFg by
-                  animateColorAsState(
-                    targetValue = if (selected) palette.onPrimaryAccent else palette.textSecondary,
-                    animationSpec = tween(180),
-                    label = "bulk_tab_fg",
-                  )
-                Box(
-                  modifier =
-                    Modifier.clip(RoundedCornerShape(6.dp))
-                      .background(segBg)
-                      .clickable { viewModel.onModeSelected(entryMode) }
-                      .padding(horizontal = 14.dp, vertical = 7.dp)
-                      .testTag("bulk_tab_${entryMode.name.lowercase()}"),
-                  contentAlignment = Alignment.Center,
-                ) {
-                  Text(
-                    text = label,
-                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-                    color = segFg,
-                  )
+            GlassSurface(
+              level = GlassLevel.CARD,
+              shape = RoundedCornerShape(12.dp),
+              tintOverlay = palette.primaryAccent,
+              accentBorder = palette.primaryAccent.copy(alpha = 0.36f),
+              onClick = {
+                val clipText = clipboardManager.getText()?.text
+                if (!clipText.isNullOrBlank()) {
+                  val nextText =
+                    if (state.quickText.isBlank()) clipText
+                    else state.quickText.trimEnd() + "\n" + clipText.trimStart()
+                  viewModel.onQuickTextChanged(nextText)
                 }
+              },
+              modifier = Modifier.testTag("bulk_paste_clipboard_button"),
+            ) {
+              Row(
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+              ) {
+                Icon(
+                  imageVector = Icons.Outlined.ContentPaste,
+                  contentDescription = null,
+                  tint = palette.primaryAccent,
+                  modifier = Modifier.size(16.dp),
+                )
+                Text(
+                  text = strings.pasteFromClipboard,
+                  style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                  color = palette.primaryAccent,
+                )
+              }
+            }
+
+            if (state.readyCount > 0) {
+              Box(
+                modifier =
+                  Modifier.clip(RoundedCornerShape(12.dp))
+                    .background(palette.primaryAccent.copy(alpha = 0.14f))
+                    .border(1.dp, palette.primaryAccent.copy(alpha = 0.30f), RoundedCornerShape(12.dp))
+                    .padding(horizontal = 10.dp, vertical = 5.dp),
+              ) {
+                Text(
+                  text = strings.bulkReadyCount(state.readyCount),
+                  style =
+                    MaterialTheme.typography.labelSmall.tabular().copy(
+                      fontWeight = FontWeight.SemiBold,
+                    ),
+                  color = palette.primaryAccent,
+                )
               }
             }
           }
 
-          if (state.readyCount > 0) {
-            Box(
-              modifier =
-                Modifier.clip(RoundedCornerShape(6.dp))
-                  .background(palette.primaryAccent.copy(alpha = 0.14f))
-                  .border(0.75.dp, palette.primaryAccent.copy(alpha = 0.30f), RoundedCornerShape(6.dp))
-                  .padding(horizontal = 10.dp, vertical = 5.dp),
-            ) {
-              Text(
-                text = strings.bulkReadyCount(state.readyCount),
-                style = MaterialTheme.typography.labelSmall.tabular().copy(fontWeight = FontWeight.SemiBold),
-                color = palette.primaryAccent,
-              )
-            }
-          }
-        }
-
-        if (state.mode == BulkEntryMode.QUICK_LIST) {
-          // One big clean paste/type box
+          // One clean paste/type box
           GlassSurface(
             level = GlassLevel.CARD,
-            shape = RoundedCornerShape(10.dp),
+            shape = RoundedCornerShape(16.dp),
             accentBorder =
               if (state.errorMessage != null) palette.dangerColor.copy(alpha = 0.65f) else null,
           ) {
-            Box(
-              modifier = Modifier.fillMaxWidth().padding(18.dp),
-            ) {
+            Box(modifier = Modifier.fillMaxWidth().padding(16.dp)) {
               if (state.quickText.isEmpty()) {
                 Text(
                   text = strings.bulkPasteHint,
                   style = MaterialTheme.typography.bodyMedium.copy(lineHeight = 22.sp),
-                  color = palette.textSecondary.copy(alpha = 0.50f),
+                  color = palette.textSecondary.copy(alpha = 0.65f),
                 )
               }
               BasicTextField(
@@ -238,45 +231,44 @@ fun BulkReminderSheetContent(
             }
           }
 
-          // Compact Default Badge Bar (Birthday + Yearly by default; optional expand to customize)
-          Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
+          // Compact Clickable Defaults Summary: "Birthday • Yearly • 9:00 AM • Change"
+          val effectiveDefaultTime =
+            if (state.batchDefaults.hasExplicitTime) state.batchDefaults.time
+            else state.batchDefaults.defaultTime
+          val summaryText =
+            "${strings.categoryName(state.batchDefaults.category)} • ${strings.repeatName(state.batchDefaults.repeatRule)} • ${effectiveDefaultTime.format12Hour()}"
+
+          GlassSurface(
+            level = GlassLevel.CARD,
+            shape = RoundedCornerShape(12.dp),
+            onClick = { showDefaultsEditor = !showDefaultsEditor },
+            modifier = Modifier.fillMaxWidth().testTag("bulk_toggle_defaults"),
           ) {
-            val defaultCatLabel = strings.categoryName(state.batchDefaults.category)
-            val defaultRepeatLabel = strings.repeatName(state.batchDefaults.repeatRule)
-            Text(
-              text = "$defaultCatLabel • $defaultRepeatLabel",
-              style = MaterialTheme.typography.labelMedium,
-              color = palette.textSecondary.copy(alpha = 0.85f),
-            )
             Row(
-              modifier =
-                Modifier.clip(RoundedCornerShape(6.dp))
-                  .clickable { showDefaultsEditor = !showDefaultsEditor }
-                  .padding(horizontal = 10.dp, vertical = 6.dp)
-                  .testTag("bulk_toggle_defaults"),
+              modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
+              horizontalArrangement = Arrangement.SpaceBetween,
               verticalAlignment = Alignment.CenterVertically,
-              horizontalArrangement = Arrangement.spacedBy(5.dp),
             ) {
-              Icon(
-                imageVector = Icons.Outlined.Tune,
-                contentDescription = null,
-                tint = palette.primaryAccent,
-                modifier = Modifier.size(15.dp),
+              Text(
+                text = summaryText,
+                style = MaterialTheme.typography.labelLarge.tabular(),
+                color = palette.textPrimary,
+                modifier = Modifier.weight(1f).padding(end = 8.dp),
               )
               Text(
-                text = strings.bulkOptionalDefaultsToggle,
-                style = MaterialTheme.typography.labelMedium,
+                text = if (showDefaultsEditor) strings.hideCustomize else strings.tapToCustomize,
+                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
                 color = palette.primaryAccent,
               )
             }
           }
 
-          AnimatedVisibility(visible = showDefaultsEditor) {
+          AnimatedVisibility(
+            visible = showDefaultsEditor,
+            enter = fadeIn(tween(150)) + expandVertically(tween(180)),
+            exit = fadeOut(tween(130)) + shrinkVertically(tween(160)),
+          ) {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-              // Category Pills
               Row(
                 modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -286,7 +278,7 @@ fun BulkReminderSheetContent(
                   val catStyle = categoryStyle(cat)
                   GlassSurface(
                     level = if (selected) GlassLevel.BAR else GlassLevel.CARD,
-                    shape = RoundedCornerShape(6.dp),
+                    shape = RoundedCornerShape(12.dp),
                     tintOverlay = if (selected) catStyle.contentColor else null,
                     accentBorder = if (selected) catStyle.contentColor.copy(alpha = 0.6f) else null,
                     onClick = { viewModel.onBatchCategorySelected(cat) },
@@ -304,7 +296,7 @@ fun BulkReminderSheetContent(
                         modifier = Modifier.size(15.dp),
                       )
                       Text(
-                        text = categoryLabel(cat),
+                        text = strings.categoryName(cat),
                         style = MaterialTheme.typography.labelMedium,
                         color = if (selected) palette.textPrimary else palette.textSecondary,
                       )
@@ -313,14 +305,13 @@ fun BulkReminderSheetContent(
                 }
               }
 
-              // Time & Delivery + Repeat row
               Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
               ) {
                 GlassSurface(
                   level = GlassLevel.CARD,
-                  shape = RoundedCornerShape(8.dp),
+                  shape = RoundedCornerShape(12.dp),
                   tintOverlay = if (state.batchDefaults.hasExplicitTime) palette.primaryAccent else null,
                   onClick = { showBatchTimePicker = true },
                   modifier = Modifier.weight(1f).testTag("bulk_batch_time"),
@@ -365,7 +356,7 @@ fun BulkReminderSheetContent(
                 val isAlarm = state.batchDefaults.channel == DeliveryChannel.ALARM
                 GlassSurface(
                   level = if (isAlarm) GlassLevel.BAR else GlassLevel.CARD,
-                  shape = RoundedCornerShape(8.dp),
+                  shape = RoundedCornerShape(12.dp),
                   tintOverlay = if (isAlarm) palette.primaryAccent else null,
                   accentBorder = if (isAlarm) palette.primaryAccent.copy(alpha = 0.5f) else null,
                   onClick = viewModel::onBatchChannelToggled,
@@ -405,7 +396,7 @@ fun BulkReminderSheetContent(
                   val selected = state.batchDefaults.repeatRule == rule
                   GlassSurface(
                     level = if (selected) GlassLevel.BAR else GlassLevel.CARD,
-                    shape = RoundedCornerShape(6.dp),
+                    shape = RoundedCornerShape(12.dp),
                     tintOverlay = if (selected) palette.primaryAccent else null,
                     accentBorder = if (selected) palette.primaryAccent.copy(alpha = 0.55f) else null,
                     onClick = { viewModel.onBatchRepeatSelected(rule) },
@@ -422,40 +413,15 @@ fun BulkReminderSheetContent(
             }
           }
 
-          // Live Preview List (parsed valid cards + inline-editable flagged lines + duplicate indicators)
+          // Live Preview List (parsed valid cards + inline-editable invalid lines + duplicate skip/include toggle)
           val analysis = state.analysis
           AnimatedVisibility(visible = analysis.lines.isNotEmpty()) {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-              Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-              ) {
-                Text(
-                  text = "PREVIEW (${analysis.validNonDuplicateDrafts.size})".uppercase(),
-                  style = MaterialTheme.typography.titleSmall,
-                  color = palette.textSecondary.copy(alpha = 0.72f),
-                )
-                if (analysis.validNonDuplicateDrafts.isNotEmpty()) {
-                  TextButton(
-                    onClick = viewModel::customizeLinesAsCards,
-                    modifier = Modifier.testTag("bulk_customize_rows_button"),
-                  ) {
-                    Text(
-                      text = strings.bulkParseToCards,
-                      style = MaterialTheme.typography.labelMedium,
-                      color = palette.primaryAccent,
-                    )
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Icon(
-                      imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
-                      contentDescription = null,
-                      tint = palette.primaryAccent,
-                      modifier = Modifier.size(15.dp),
-                    )
-                  }
-                }
-              }
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+              Text(
+                text = "PREVIEW (${state.readyCount})".uppercase(),
+                style = MaterialTheme.typography.titleSmall,
+                color = palette.textSecondary,
+              )
 
               if (analysis.invalidLines.isNotEmpty()) {
                 Text(
@@ -463,15 +429,6 @@ fun BulkReminderSheetContent(
                   style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
                   color = palette.dangerColor,
                   modifier = Modifier.testTag("bulk_invalid_banner"),
-                )
-              }
-
-              if (analysis.duplicateCount > 0) {
-                Text(
-                  text = strings.bulkDuplicateWarning(analysis.duplicateCount),
-                  style = MaterialTheme.typography.bodySmall,
-                  color = palette.textSecondary.copy(alpha = 0.80f),
-                  modifier = Modifier.testTag("bulk_duplicate_banner"),
                 )
               }
 
@@ -488,12 +445,14 @@ fun BulkReminderSheetContent(
                         )
                       }
                       is BulkLineOutcome.Valid -> {
+                        val forceInclude = entry.lineIndex in state.forceIncludeDuplicateLineIndices
                         BulkValidPreviewCard(
                           entry = entry,
                           outcome = outcome,
+                          forceIncludeDuplicate = forceInclude,
                           defaultTime = state.batchDefaults.defaultTime,
                           nowMillis = nowMillis,
-                          onRemoveLine = { viewModel.removeLineInline(entry.lineIndex) },
+                          onToggleDuplicateInclude = { viewModel.toggleDuplicateInclude(entry.lineIndex) },
                         )
                       }
                     }
@@ -502,8 +461,50 @@ fun BulkReminderSheetContent(
               }
             }
           }
+
+          // Quiet secondary link for Row Builder without cluttering the header
+          Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+            TextButton(
+              onClick = {
+                if (state.analysis.validNonDuplicateDrafts.isNotEmpty()) {
+                  viewModel.customizeLinesAsCards()
+                } else {
+                  viewModel.onModeSelected(BulkEntryMode.CARD_BUILDER)
+                }
+              },
+              modifier = Modifier.minimumInteractiveComponentSize().testTag("bulk_tab_card_builder"),
+            ) {
+              Text(
+                text = strings.switchToRowBuilder,
+                style = MaterialTheme.typography.labelMedium,
+                color = palette.textSecondary,
+              )
+            }
+          }
         } else {
-          // CARD BUILDER MODE
+          // CARD BUILDER MODE (reachable via subtle secondary link)
+          Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+          ) {
+            Text(
+              text = strings.bulkCardBuilderTab,
+              style = MaterialTheme.typography.titleMedium,
+              color = palette.textPrimary,
+            )
+            TextButton(
+              onClick = { viewModel.onModeSelected(BulkEntryMode.QUICK_LIST) },
+              modifier = Modifier.minimumInteractiveComponentSize().testTag("bulk_tab_quick_list"),
+            ) {
+              Text(
+                text = strings.switchToQuickPaste,
+                style = MaterialTheme.typography.labelMedium,
+                color = palette.primaryAccent,
+              )
+            }
+          }
+
           state.cardRows.forEachIndexed { index, row ->
             BulkRowCard(
               index = index,
@@ -540,10 +541,10 @@ fun BulkReminderSheetContent(
         Spacer(modifier = Modifier.height(8.dp))
       }
 
-      // Single Pinned "Add all" CTA Footer
+      // Single Pinned Count-Aware CTA Footer (Disabled at 0 ready entries)
       GlassSurface(
         level = GlassLevel.BAR,
-        shape = RoundedCornerShape(topStart = 14.dp, topEnd = 14.dp),
+        shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
       ) {
         Box(
           modifier =
@@ -553,16 +554,20 @@ fun BulkReminderSheetContent(
           contentAlignment = Alignment.Center,
         ) {
           val count = state.readyCount
+          val isBirthdayBatch = state.batchDefaults.category == ReminderCategory.BIRTHDAY
           val label =
             when {
-              savedCountConfirmation != null -> strings.bulkAddedSnackbar(savedCountConfirmation ?: count)
-              else -> strings.bulkAddAllCount(count)
+              savedCountConfirmation != null ->
+                strings.bulkAddedSnackbar(savedCountConfirmation ?: count)
+              isBirthdayBatch && count > 0 -> strings.bulkSaveBirthdays(count)
+              count > 0 -> strings.bulkSaveCount(count)
+              else -> strings.bulkAddAllCount(0)
             }
           GlassPillButton(
             text = label,
             icon = if (savedCountConfirmation != null) Icons.Rounded.Check else null,
             isPrimary = true,
-            enabled = !state.isSaving && savedCountConfirmation == null,
+            enabled = count > 0 && !state.isSaving && savedCountConfirmation == null,
             onClick = { viewModel.saveAll(strings.bulkEmptyError) },
             modifier = Modifier.fillMaxWidth().height(52.dp).testTag("bulk_save_button"),
           )
@@ -630,7 +635,7 @@ private fun BulkInvalidLineCard(
 
   GlassSurface(
     level = GlassLevel.CARD,
-    shape = RoundedCornerShape(10.dp),
+    shape = RoundedCornerShape(16.dp),
     tintOverlay = palette.dangerColor,
     accentBorder = palette.dangerColor.copy(alpha = 0.65f),
     modifier = Modifier.fillMaxWidth().testTag("bulk_invalid_row_${entry.lineIndex}"),
@@ -677,9 +682,9 @@ private fun BulkInvalidLineCard(
       Box(
         modifier =
           Modifier.fillMaxWidth()
-            .clip(RoundedCornerShape(8.dp))
+            .clip(RoundedCornerShape(12.dp))
             .background(palette.background.copy(alpha = 0.55f))
-            .border(1.dp, palette.dangerColor.copy(alpha = 0.35f), RoundedCornerShape(8.dp))
+            .border(1.dp, palette.dangerColor.copy(alpha = 0.35f), RoundedCornerShape(12.dp))
             .padding(horizontal = 12.dp, vertical = 9.dp),
       ) {
         BasicTextField(
@@ -703,15 +708,17 @@ private fun BulkInvalidLineCard(
 private fun BulkValidPreviewCard(
   entry: BulkLineAnalysis,
   outcome: BulkLineOutcome.Valid,
+  forceIncludeDuplicate: Boolean,
   defaultTime: IstTime,
   nowMillis: Long,
-  onRemoveLine: () -> Unit,
+  onToggleDuplicateInclude: () -> Unit,
 ) {
   val palette = LocalRemindlyPalette.current
   val strings = LocalStrings.current
   val draft = outcome.draft
   val style = categoryStyle(draft.category)
   val isDuplicate = outcome.duplicateReason != null
+  val willSkip = isDuplicate && !forceIncludeDuplicate
 
   val reminderSample =
     remember(draft, defaultTime, nowMillis) {
@@ -731,21 +738,24 @@ private fun BulkValidPreviewCard(
 
   GlassSurface(
     level = GlassLevel.CARD,
-    shape = RoundedCornerShape(10.dp),
+    shape = RoundedCornerShape(16.dp),
     accentBorder =
-      if (isDuplicate) palette.textSecondary.copy(alpha = 0.35f) else null,
+      when {
+        isDuplicate && forceIncludeDuplicate -> palette.primaryAccent.copy(alpha = 0.45f)
+        isDuplicate -> palette.warningColor.copy(alpha = 0.45f)
+        else -> null
+      },
     modifier = Modifier.fillMaxWidth().testTag("bulk_preview_row_${entry.lineIndex}"),
   ) {
     Row(
-      modifier = Modifier.fillMaxWidth().padding(start = 14.dp, top = 11.dp, bottom = 11.dp, end = 6.dp),
-      verticalAlignment = Alignment.Top,
+      modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
+      verticalAlignment = Alignment.CenterVertically,
       horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
       Box(
         modifier =
-          Modifier.padding(top = 2.dp)
-            .size(32.dp)
-            .clip(RoundedCornerShape(8.dp))
+          Modifier.size(32.dp)
+            .clip(RoundedCornerShape(12.dp))
             .background(style.containerColor),
         contentAlignment = Alignment.Center,
       ) {
@@ -759,12 +769,13 @@ private fun BulkValidPreviewCard(
 
       Column(
         modifier = Modifier.weight(1f),
-        verticalArrangement = Arrangement.spacedBy(5.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
       ) {
         Text(
           text = draft.title,
           style = MaterialTheme.typography.titleMedium,
-          color = if (isDuplicate) palette.textSecondary else palette.textPrimary,
+          color = if (willSkip) palette.textSecondary else palette.textPrimary,
+          softWrap = true,
         )
 
         FlowRow(
@@ -775,11 +786,6 @@ private fun BulkValidPreviewCard(
             text = dateText,
             fg = palette.textPrimary,
             bg = palette.cardGlassBase.copy(alpha = if (palette.isDark) 0.14f else 0.65f),
-          )
-          PreviewMetaPill(
-            text = strings.categoryName(draft.category),
-            fg = style.contentColor,
-            bg = style.containerColor,
           )
           if (milestone != null) {
             PreviewMetaPill(
@@ -796,25 +802,44 @@ private fun BulkValidPreviewCard(
             )
           }
           if (outcome.duplicateReason != null) {
+            val dupLabel =
+              when (outcome.duplicateReason) {
+                BulkDuplicateReason.ALREADY_SAVED -> strings.alreadyExists
+                BulkDuplicateReason.DUPLICATE_IN_LIST -> strings.duplicateInList
+              }
             PreviewMetaPill(
-              text = outcome.duplicateReason.label,
-              fg = palette.dangerColor,
-              bg = palette.dangerColor.copy(alpha = 0.16f),
+              text = dupLabel,
+              fg = palette.warningColor,
+              bg = palette.warningColor.copy(alpha = 0.16f),
             )
           }
         }
       }
 
       if (isDuplicate) {
-        IconButton(
-          onClick = onRemoveLine,
-          modifier = Modifier.minimumInteractiveComponentSize(),
+        Box(
+          modifier =
+            Modifier.clip(RoundedCornerShape(12.dp))
+              .background(
+                if (forceIncludeDuplicate) palette.primaryAccent.copy(alpha = 0.16f)
+                else palette.cardGlassBase.copy(alpha = if (palette.isDark) 0.14f else 0.55f)
+              )
+              .border(
+                1.dp,
+                if (forceIncludeDuplicate) palette.primaryAccent
+                else palette.glassBorderBottom,
+                RoundedCornerShape(12.dp),
+              )
+              .clickable(onClick = onToggleDuplicateInclude)
+              .minimumInteractiveComponentSize()
+              .padding(horizontal = 10.dp, vertical = 6.dp)
+              .testTag("bulk_dup_toggle_${entry.lineIndex}"),
+          contentAlignment = Alignment.Center,
         ) {
-          Icon(
-            imageVector = Icons.Rounded.Close,
-            contentDescription = "Remove duplicate",
-            tint = palette.textSecondary,
-            modifier = Modifier.size(16.dp),
+          Text(
+            text = if (forceIncludeDuplicate) strings.includeAnyway else strings.skippedLabel,
+            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+            color = if (forceIncludeDuplicate) palette.primaryAccent else palette.textSecondary,
           )
         }
       }
@@ -830,9 +855,9 @@ private fun PreviewMetaPill(
 ) {
   Box(
     modifier =
-      Modifier.clip(RoundedCornerShape(6.dp))
+      Modifier.clip(RoundedCornerShape(8.dp))
         .background(bg)
-        .border(0.75.dp, fg.copy(alpha = 0.22f), RoundedCornerShape(6.dp))
+        .border(0.75.dp, fg.copy(alpha = 0.22f), RoundedCornerShape(8.dp))
         .padding(horizontal = 8.dp, vertical = 3.dp),
   ) {
     Text(
@@ -862,7 +887,7 @@ private fun BulkRowCard(
 
   GlassSurface(
     level = GlassLevel.CARD,
-    shape = RoundedCornerShape(10.dp),
+    shape = RoundedCornerShape(16.dp),
     modifier = Modifier.fillMaxWidth(),
   ) {
     Column(
@@ -885,7 +910,7 @@ private fun BulkRowCard(
             Text(
               text = "Person name or title…",
               style = MaterialTheme.typography.titleMedium,
-              color = palette.textSecondary.copy(alpha = 0.42f),
+              color = palette.textSecondary.copy(alpha = 0.65f),
             )
           }
           BasicTextField(
@@ -906,7 +931,7 @@ private fun BulkRowCard(
             Icon(
               imageVector = Icons.Rounded.Close,
               contentDescription = "Remove row",
-              tint = palette.textSecondary.copy(alpha = 0.65f),
+              tint = palette.textSecondary,
               modifier = Modifier.size(16.dp),
             )
           }
@@ -922,20 +947,20 @@ private fun BulkRowCard(
           val style = categoryStyle(cat)
           Box(
             modifier =
-              Modifier.clip(RoundedCornerShape(6.dp))
+              Modifier.clip(RoundedCornerShape(12.dp))
                 .background(
                   if (selected) style.containerColor
-                  else palette.cardGlassBase.copy(alpha = if (palette.isDark) 0.06f else 0.4f)
+                  else palette.cardGlassBase.copy(alpha = if (palette.isDark) 0.08f else 0.45f)
                 )
                 .border(
-                  width = 0.75.dp,
+                  width = 1.dp,
                   color =
                     if (selected) style.contentColor.copy(alpha = 0.5f)
                     else palette.glassBorderBottom,
-                  shape = RoundedCornerShape(6.dp),
+                  shape = RoundedCornerShape(12.dp),
                 )
                 .clickable { onCategorySelect(cat) }
-                .padding(horizontal = 10.dp, vertical = 5.dp),
+                .padding(horizontal = 10.dp, vertical = 6.dp),
           ) {
             Row(
               verticalAlignment = Alignment.CenterVertically,
@@ -948,7 +973,7 @@ private fun BulkRowCard(
                 modifier = Modifier.size(13.dp),
               )
               Text(
-                text = categoryLabel(cat),
+                text = strings.categoryName(cat),
                 style = MaterialTheme.typography.labelSmall,
                 color = if (selected) palette.textPrimary else palette.textSecondary,
               )
@@ -1000,17 +1025,17 @@ private fun CompactRowChip(
   val palette = LocalRemindlyPalette.current
   Box(
     modifier =
-      Modifier.clip(RoundedCornerShape(6.dp))
+      Modifier.clip(RoundedCornerShape(12.dp))
         .background(
           if (highlighted) palette.primaryAccent.copy(alpha = 0.14f)
           else palette.cardGlassBase.copy(alpha = if (palette.isDark) 0.08f else 0.45f)
         )
         .border(
-          width = 0.75.dp,
+          width = 1.dp,
           color =
-            if (highlighted) palette.primaryAccent.copy(alpha = 0.4f)
+            if (highlighted) palette.primaryAccent.copy(alpha = 0.45f)
             else palette.glassBorderBottom,
-          shape = RoundedCornerShape(6.dp),
+          shape = RoundedCornerShape(12.dp),
         )
         .clickable(onClick = onClick)
         .padding(horizontal = 10.dp, vertical = 6.dp),

@@ -28,6 +28,7 @@ data class ReminderSection(
   val bucket: ReminderBucket,
   val title: String,
   val items: List<Reminder>,
+  val sectionKey: String = bucket.name,
 )
 
 sealed interface HomeUiState {
@@ -144,11 +145,42 @@ class HomeViewModel(
           ReminderBucket.PAUSED to "Paused",
         )
 
-      val sections =
-        bucketOrder.mapNotNull { (bucket, label) ->
+      val sections = buildList {
+        bucketOrder.forEach { (bucket, label) ->
           val items = grouped[bucket].orEmpty()
-          if (items.isEmpty()) null else ReminderSection(bucket, label, items)
+          if (items.isNotEmpty()) {
+            if (bucket == ReminderBucket.LATER) {
+              val byMonth =
+                items.groupBy { rem ->
+                  val d = IstDate.fromEpochMillis(rem.nextOccurrenceEpochMillis)
+                  d.year * 12 + (d.month - 1)
+                }
+              byMonth.keys.sorted().forEach { ymKey ->
+                val monthItems = byMonth[ymKey].orEmpty()
+                val firstDate =
+                  IstDate.fromEpochMillis(monthItems.first().nextOccurrenceEpochMillis)
+                add(
+                  ReminderSection(
+                    bucket = ReminderBucket.LATER,
+                    title = firstDate.formatMonthYearFull(),
+                    items = monthItems,
+                    sectionKey = "LATER_${firstDate.year}_${firstDate.month}",
+                  )
+                )
+              }
+            } else {
+              add(
+                ReminderSection(
+                  bucket = bucket,
+                  title = label,
+                  items = items,
+                  sectionKey = bucket.name,
+                )
+              )
+            }
+          }
         }
+      }
 
       HomeUiState.Ready(
         sections = sections,

@@ -16,6 +16,7 @@ import com.example.domain.model.ReminderOffset
 import com.example.domain.model.RepeatRuleType
 import com.example.domain.time.IstDate
 import com.example.domain.time.IstTime
+import com.example.domain.time.OffsetCalculator
 import com.example.domain.time.RecurrenceCalculator
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
@@ -72,16 +73,18 @@ class ReminderRepository(
         nowMillis = nowMillis,
       )
     val offsets =
-      reminder.offsets.ifEmpty {
-        ReminderOffset.defaultOffsets(
-          channel = prefs.defaultDeliveryChannel,
-          includeAtTime = reminder.hasExplicitTime && prefs.defaultIncludeAtTimeForTimed,
-          include1DayBefore = prefs.defaultInclude1DayBefore,
-          include4HoursBefore = prefs.defaultInclude4HoursBefore,
-          include5MinutesBefore = prefs.defaultInclude5MinutesBefore,
-          includeFallback8Am = prefs.defaultIncludeFallback8Am,
-        )
-      }
+      OffsetCalculator.deduplicateOffsets(
+        reminder.offsets.ifEmpty {
+          ReminderOffset.defaultOffsets(
+            channel = prefs.defaultDeliveryChannel,
+            includeAtTime = !reminder.hasExplicitTime || prefs.defaultIncludeAtTimeForTimed,
+            include1DayBefore = prefs.defaultInclude1DayBefore,
+            include4HoursBefore = prefs.defaultInclude4HoursBefore,
+            include5MinutesBefore = prefs.defaultInclude5MinutesBefore,
+            includeFallback8Am = prefs.defaultIncludeFallback8Am,
+          )
+        }
+      )
     val prepared =
       reminder.copy(
         title = reminder.title.trim(),
@@ -128,16 +131,18 @@ class ReminderRepository(
           nowMillis = nowMillis,
         )
       val offsets =
-        reminder.offsets.ifEmpty {
-          ReminderOffset.defaultOffsets(
-            channel = prefs.defaultDeliveryChannel,
-            includeAtTime = reminder.hasExplicitTime && prefs.defaultIncludeAtTimeForTimed,
-            include1DayBefore = prefs.defaultInclude1DayBefore,
-            include4HoursBefore = prefs.defaultInclude4HoursBefore,
-            include5MinutesBefore = prefs.defaultInclude5MinutesBefore,
-            includeFallback8Am = prefs.defaultIncludeFallback8Am,
-          )
-        }
+        OffsetCalculator.deduplicateOffsets(
+          reminder.offsets.ifEmpty {
+            ReminderOffset.defaultOffsets(
+              channel = prefs.defaultDeliveryChannel,
+              includeAtTime = !reminder.hasExplicitTime || prefs.defaultIncludeAtTimeForTimed,
+              include1DayBefore = prefs.defaultInclude1DayBefore,
+              include4HoursBefore = prefs.defaultInclude4HoursBefore,
+              include5MinutesBefore = prefs.defaultInclude5MinutesBefore,
+              includeFallback8Am = prefs.defaultIncludeFallback8Am,
+            )
+          }
+        )
       val prepared =
         reminder.copy(
           title = reminder.title.trim(),
@@ -495,16 +500,18 @@ class ReminderRepository(
         }
 
       val effectiveOffsets =
-        rawIncoming.offsets.ifEmpty {
-          ReminderOffset.defaultOffsets(
-            channel = prefs.defaultDeliveryChannel,
-            includeAtTime = rawIncoming.hasExplicitTime && prefs.defaultIncludeAtTimeForTimed,
-            include1DayBefore = prefs.defaultInclude1DayBefore,
-            include4HoursBefore = prefs.defaultInclude4HoursBefore,
-            include5MinutesBefore = prefs.defaultInclude5MinutesBefore,
-            includeFallback8Am = prefs.defaultIncludeFallback8Am,
-          )
-        }
+        OffsetCalculator.deduplicateOffsets(
+          rawIncoming.offsets.ifEmpty {
+            ReminderOffset.defaultOffsets(
+              channel = prefs.defaultDeliveryChannel,
+              includeAtTime = !rawIncoming.hasExplicitTime || prefs.defaultIncludeAtTimeForTimed,
+              include1DayBefore = prefs.defaultInclude1DayBefore,
+              include4HoursBefore = prefs.defaultInclude4HoursBefore,
+              include5MinutesBefore = prefs.defaultInclude5MinutesBefore,
+              includeFallback8Am = prefs.defaultIncludeFallback8Am,
+            )
+          }
+        )
 
       val computedOccurrence =
         if (rawIncoming.nextOccurrenceEpochMillis > 0L) {

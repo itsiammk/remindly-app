@@ -18,11 +18,16 @@ object OffsetCalculator {
   private const val MILLIS_PER_HOUR = 3_600_000L
   private const val MILLIS_PER_DAY = 86_400_000L
 
-  fun labelFor(offset: ReminderOffset): String =
+  fun labelFor(
+    offset: ReminderOffset,
+    effectiveTime: IstTime? = null,
+  ): String =
     when (offset.offsetType) {
       OffsetType.MINUTES_BEFORE ->
         when (offset.offsetValue) {
-          0 -> "At reminder time"
+          0 ->
+            if (effectiveTime != null) "On the day at ${effectiveTime.format12Hour()}"
+            else "On the day at reminder time"
           1 -> "1 minute before"
           else -> "${offset.offsetValue} minutes before"
         }
@@ -33,13 +38,47 @@ object OffsetCalculator {
       OffsetType.EXACT_DATE_TIME -> {
         val ts = offset.exactEpochMillis
         if (ts != null) {
-          "${IstDate.fromEpochMillis(ts).formatShort()} • ${IstTime.fromEpochMillis(ts).format12Hour()}"
+          "${IstDate.fromEpochMillis(ts).formatCompactWithWeekday()} • ${IstTime.fromEpochMillis(ts).format12Hour()}"
         } else {
           "Custom date & time"
         }
       }
       OffsetType.FALLBACK_8AM -> "8:00 AM fallback on the day"
     }
+
+  /**
+   * Collapses any duplicate preset or identical custom offset rows (Bug A3 safeguard),
+   * preferring enabled state if duplicate entries exist for the same slot.
+   */
+  fun deduplicateOffsets(offsets: List<ReminderOffset>): List<ReminderOffset> {
+    if (offsets.size <= 1) return offsets
+    val result = mutableListOf<ReminderOffset>()
+    val keyToIndex = mutableMapOf<String, Int>()
+    for (offset in offsets) {
+      val key =
+        when {
+          offset.isPresetAtTime() -> "PRESET_AT_TIME"
+          offset.isPreset1DayBefore() -> "PRESET_1_DAY"
+          offset.isPreset4HoursBefore() -> "PRESET_4_HOURS"
+          offset.isPreset5MinutesBefore() -> "PRESET_5_MINUTES"
+          offset.isFallback8Am() -> "PRESET_FALLBACK_8AM"
+          offset.offsetType == OffsetType.EXACT_DATE_TIME ->
+            "EXACT_${offset.exactEpochMillis ?: 0L}"
+          else -> "${offset.offsetType.name}_${offset.offsetValue}"
+        }
+      val existingIndex = keyToIndex[key]
+      if (existingIndex == null) {
+        keyToIndex[key] = result.size
+        result.add(offset)
+      } else {
+        val existing = result[existingIndex]
+        if (!existing.isEnabled && offset.isEnabled) {
+          result[existingIndex] = offset
+        }
+      }
+    }
+    return result
+  }
 
   fun computeFireTimeMillis(
     offset: ReminderOffset,
