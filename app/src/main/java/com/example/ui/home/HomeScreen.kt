@@ -2,10 +2,16 @@ package com.example.ui.home
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -42,6 +48,7 @@ import androidx.compose.material.icons.automirrored.rounded.Sort
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.PauseCircle
+import androidx.compose.material.icons.outlined.PlaylistAdd
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Check
@@ -82,8 +89,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -99,6 +106,7 @@ import com.example.domain.time.RecurrenceCalculator
 import com.example.ui.components.IstDatePickerDialog
 import com.example.ui.components.IstTimePickerDialog
 import com.example.ui.components.ReminderCard
+import com.example.ui.components.SendWishDialog
 import com.example.ui.components.categoryIcon
 import com.example.ui.components.categoryStyle
 import com.example.ui.localization.LocalStrings
@@ -117,11 +125,13 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 fun HomeScreen(
   viewModel: HomeViewModel,
   onAddReminder: () -> Unit,
+  onBulkAddReminder: () -> Unit = {},
   onEditReminder: (Long) -> Unit,
   onOpenSettings: () -> Unit,
   onOpenReliabilityCheck: () -> Unit,
   onScrollMinimizedChanged: (Boolean) -> Unit = {},
-  showTopSettingsButton: Boolean = true,
+  onScrolledChanged: (Boolean) -> Unit = {},
+  showTopSettingsButton: Boolean = false,
   pendingDeletedReminder: Pair<Long, String>? = null,
   onPendingDeletedConsumed: () -> Unit = {},
 ) {
@@ -133,11 +143,12 @@ fun HomeScreen(
   val focusManager = LocalFocusManager.current
   val listState = rememberLazyListState()
 
-  var showSearchBar by remember { mutableStateOf(false) }
   var showSortMenu by remember { mutableStateOf(false) }
   var permissionsOk by remember { mutableStateOf(true) }
   var moveDateTarget by remember { mutableStateOf<Reminder?>(null) }
   var moveTimeTarget by remember { mutableStateOf<Pair<Reminder, IstDate>?>(null) }
+  var deleteConfirmTargets by remember { mutableStateOf<List<Reminder>?>(null) }
+  var wishTarget by remember { mutableStateOf<Reminder?>(null) }
   var selectedIds by remember { mutableStateOf<Set<Long>>(emptySet()) }
 
   val isSelectionMode = selectedIds.isNotEmpty()
@@ -150,13 +161,15 @@ fun HomeScreen(
     permissionsOk = PermissionAndOemHelper.inspectStatus(context).allCoreChecksPassed
   }
 
-  // Track vertical scroll direction to gently minimize the floating bottom bar
+  // Track vertical scroll state to transition bottom navbar to dark surface and minimize if needed
   var prevIndex by remember { mutableIntStateOf(0) }
   var prevOffset by remember { mutableIntStateOf(0) }
   LaunchedEffect(listState) {
     snapshotFlow { listState.firstVisibleItemIndex to listState.firstVisibleItemScrollOffset }
       .distinctUntilChanged()
       .collect { (idx, off) ->
+        val isScrolled = idx > 0 || off > 12
+        onScrolledChanged(isScrolled)
         if (idx == 0 && off < 20) {
           onScrollMinimizedChanged(false)
         } else if (idx > prevIndex || (idx == prevIndex && off > prevOffset + 24)) {
@@ -222,6 +235,12 @@ fun HomeScreen(
             viewModel.undoOccurrenceOverride(event.previousState)
           }
         }
+        is HomeEvent.BulkAdded -> {
+          snackbarHostState.showSnackbar(
+            message = strings.bulkAddedSnackbar(event.count),
+            duration = SnackbarDuration.Short,
+          )
+        }
       }
     }
   }
@@ -262,13 +281,16 @@ fun HomeScreen(
         }
 
       Column(
-        modifier = Modifier.fillMaxSize().widthIn(max = 680.dp),
+        modifier =
+          Modifier.fillMaxSize()
+            .widthIn(max = 680.dp)
+            .animateContentSize(spring(dampingRatio = 0.88f, stiffness = Spring.StiffnessMediumLow)),
       ) {
         // Contextual Multi-select Bar OR Personalized Greeting Top Header
         if (isSelectionMode && ready != null) {
           GlassSurface(
             level = GlassLevel.BAR,
-            shape = CircleShape,
+            shape = RoundedCornerShape(10.dp),
             tintOverlay = palette.primaryAccent,
             accentBorder = palette.primaryAccent.copy(alpha = 0.45f),
             modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 10.dp),
@@ -324,35 +346,33 @@ fun HomeScreen(
               in 17..20 -> "Good evening"
               else -> "Good night"
             }
-          val summaryText =
+          val eyebrowText =
             if (todayCount > 0) {
-              "$todayCount reminder${if (todayCount == 1) "" else "s"} today • IST"
+              "$todayCount DUE TODAY • IST"
             } else {
-              "${IstDate.today(nowMillis).formatWithWeekday()} • IST"
+              "${IstDate.today(nowMillis).formatWithWeekday().uppercase()} • IST"
             }
 
           Row(
             modifier =
               Modifier.fillMaxWidth()
-                .padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 10.dp),
+                .padding(start = 20.dp, end = 20.dp, top = 18.dp, bottom = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween,
           ) {
-            Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+            Column(modifier = Modifier.weight(1f).padding(end = 10.dp)) {
+              Text(
+                text = eyebrowText,
+                style = MaterialTheme.typography.labelSmall.tabular(),
+                color = palette.primaryAccent.copy(alpha = 0.90f),
+                softWrap = true,
+              )
+              Spacer(modifier = Modifier.height(3.dp))
               Text(
                 text = greeting,
                 style = MaterialTheme.typography.displaySmall,
                 color = palette.textPrimary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-              )
-              Spacer(modifier = Modifier.height(2.dp))
-              Text(
-                text = summaryText,
-                style = MaterialTheme.typography.bodySmall.tabular(),
-                color = palette.textSecondary.copy(alpha = 0.72f),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
+                softWrap = true,
               )
             }
 
@@ -360,25 +380,39 @@ fun HomeScreen(
               verticalAlignment = Alignment.CenterVertically,
               horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-              GlassIconButton(
-                icon = if (showSearchBar) Icons.Rounded.Close else Icons.Rounded.Search,
-                contentDescription = "Search reminders",
-                accentHighlighted = showSearchBar,
-                size = 42.dp,
-                onClick = {
-                  if (showSearchBar && ready != null && ready.searchQuery.isNotEmpty()) {
-                    viewModel.onSearchQueryChanged("")
-                  }
-                  showSearchBar = !showSearchBar
-                },
-                modifier = Modifier.testTag("search_toggle_button"),
-              )
+              // Prominent Bulk add button directly on Home screen
+              GlassSurface(
+                level = GlassLevel.BAR,
+                shape = RoundedCornerShape(8.dp),
+                tintOverlay = palette.primaryAccent,
+                accentBorder = palette.primaryAccent.copy(alpha = 0.40f),
+                onClick = onBulkAddReminder,
+                modifier = Modifier.minimumInteractiveComponentSize().testTag("bulk_add_button"),
+              ) {
+                Row(
+                  modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                  verticalAlignment = Alignment.CenterVertically,
+                  horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                  Icon(
+                    imageVector = Icons.Outlined.PlaylistAdd,
+                    contentDescription = null,
+                    tint = palette.primaryAccent,
+                    modifier = Modifier.size(17.dp),
+                  )
+                  Text(
+                    text = strings.bulkAddTitle,
+                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                    color = palette.primaryAccent,
+                  )
+                }
+              }
 
               Box {
                 GlassIconButton(
                   icon = Icons.AutoMirrored.Rounded.Sort,
                   contentDescription = stringResource(R.string.sort_label),
-                  size = 42.dp,
+                  size = 40.dp,
                   onClick = { showSortMenu = true },
                   modifier = Modifier.testTag("sort_button"),
                 )
@@ -386,10 +420,13 @@ fun HomeScreen(
                 DropdownMenu(
                   expanded = showSortMenu,
                   onDismissRequest = { showSortMenu = false },
+                  containerColor = palette.dialogSolidFallback,
+                  shape = RoundedCornerShape(8.dp),
+                  border = BorderStroke(1.dp, palette.glassBorderBottom),
                 ) {
                   ReminderSortOption.entries.forEach { option ->
                     DropdownMenuItem(
-                      text = { Text(option.label) },
+                      text = { Text(option.label, color = palette.textPrimary) },
                       trailingIcon = {
                         if (ready?.sortOption == option) {
                           Icon(
@@ -412,7 +449,7 @@ fun HomeScreen(
                 GlassIconButton(
                   icon = Icons.Outlined.Settings,
                   contentDescription = stringResource(R.string.nav_settings),
-                  size = 42.dp,
+                  size = 40.dp,
                   onClick = onOpenSettings,
                   modifier = Modifier.testTag("settings_button"),
                 )
@@ -421,15 +458,15 @@ fun HomeScreen(
           }
         }
 
-        // Expandable Frosted Glass Search Field
+        // Sleek Always-Accessible Search Field when reminders exist
         AnimatedVisibility(
-          visible = showSearchBar || (ready?.searchQuery?.isNotEmpty() == true),
+          visible = ready != null && (ready.totalCount > 0 || ready.searchQuery.isNotEmpty()),
           enter = fadeIn() + expandVertically(),
           exit = fadeOut() + shrinkVertically(),
         ) {
           GlassSurface(
             level = GlassLevel.BAR,
-            shape = CircleShape,
+            shape = RoundedCornerShape(8.dp),
             modifier =
               Modifier.fillMaxWidth()
                 .padding(horizontal = 20.dp, vertical = 6.dp),
@@ -441,7 +478,7 @@ fun HomeScreen(
             ) {
               Icon(
                 imageVector = Icons.Rounded.Search,
-                contentDescription = null,
+                contentDescription = strings.searchReminders,
                 tint = palette.textSecondary,
                 modifier = Modifier.size(18.dp),
               )
@@ -515,9 +552,9 @@ fun HomeScreen(
         if (!permissionsOk && ready != null && ready.totalCount > 0) {
           GlassSurface(
             level = GlassLevel.CARD,
-            shape = RoundedCornerShape(18.dp),
+            shape = RoundedCornerShape(10.dp),
             tintOverlay = palette.dangerColor,
-            accentBorder = palette.dangerColor.copy(alpha = 0.50f),
+            accentBorder = palette.dangerColor.copy(alpha = 0.48f),
             onClick = onOpenReliabilityCheck,
             modifier =
               Modifier.fillMaxWidth()
@@ -557,6 +594,7 @@ fun HomeScreen(
               HomeEmptyState(
                 hasActiveFilters = hasActiveFilters,
                 onAddReminder = onAddReminder,
+                onBulkAddReminder = onBulkAddReminder,
                 onClearFilters = viewModel::clearFilters,
               )
             } else {
@@ -588,6 +626,7 @@ fun HomeScreen(
                     SectionStickyHeader(
                       title = strings.bucketTitle(section.bucket),
                       count = section.items.size,
+                      isToday = section.bucket == ReminderBucket.TODAY,
                       isMissed = section.bucket == ReminderBucket.MISSED,
                     )
                   }
@@ -616,9 +655,10 @@ fun HomeScreen(
                       },
                       onMarkDone = { viewModel.markDone(reminder) },
                       onTogglePause = { viewModel.togglePause(reminder) },
-                      onDelete = { viewModel.deleteReminder(reminder) },
+                      onDelete = { deleteConfirmTargets = listOf(reminder) },
                       onSkipOccurrence = { viewModel.skipOccurrence(reminder) },
                       onMoveOccurrence = { moveDateTarget = reminder },
+                      onSendWish = { wishTarget = reminder },
                       modifier = Modifier.animateItem(),
                     )
                   }
@@ -639,7 +679,7 @@ fun HomeScreen(
         val chosenItems = allReadyItems.filter { it.id in selectedIds }
         GlassSurface(
           level = GlassLevel.BAR,
-          shape = CircleShape,
+          shape = RoundedCornerShape(10.dp),
           modifier = Modifier.widthIn(max = 460.dp).fillMaxWidth(),
         ) {
           Row(
@@ -683,10 +723,9 @@ fun HomeScreen(
 
             TextButton(
               onClick = {
-                chosenItems.forEach { viewModel.deleteReminder(it) }
-                selectedIds = emptySet()
+                deleteConfirmTargets = chosenItems
               },
-              modifier = Modifier.minimumInteractiveComponentSize(),
+              modifier = Modifier.minimumInteractiveComponentSize().testTag("bulk_delete_selected_button"),
             ) {
               Icon(
                 imageVector = Icons.Outlined.DeleteOutline,
@@ -736,6 +775,67 @@ fun HomeScreen(
       onDismiss = { moveTimeTarget = null },
     )
   }
+
+  val pendingDeletes = deleteConfirmTargets
+  if (!pendingDeletes.isNullOrEmpty()) {
+    Dialog(onDismissRequest = { deleteConfirmTargets = null }) {
+      GlassSurface(
+        level = GlassLevel.DIALOG,
+        shape = RoundedCornerShape(12.dp),
+        modifier = Modifier.testTag("home_delete_confirm_dialog"),
+      ) {
+        Column(
+          modifier = Modifier.fillMaxWidth().padding(22.dp),
+          verticalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+          Text(
+            text =
+              if (pendingDeletes.size == 1) strings.deleteConfirmTitle
+              else strings.deleteMultipleConfirmTitle(pendingDeletes.size),
+            style = MaterialTheme.typography.titleLarge,
+            color = palette.textPrimary,
+          )
+          Text(
+            text =
+              if (pendingDeletes.size == 1) strings.deleteConfirmBody(pendingDeletes.first().title)
+              else strings.deleteMultipleConfirmBody(pendingDeletes.size),
+            style = MaterialTheme.typography.bodyMedium,
+            color = palette.textSecondary,
+          )
+          Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+          ) {
+            GlassPillButton(
+              text = strings.cancel,
+              isPrimary = false,
+              onClick = { deleteConfirmTargets = null },
+              modifier = Modifier.weight(1f).testTag("confirm_delete_cancel"),
+            )
+            GlassPillButton(
+              text = strings.delete,
+              isPrimary = true,
+              onClick = {
+                pendingDeletes.forEach { viewModel.deleteReminder(it) }
+                selectedIds = emptySet()
+                deleteConfirmTargets = null
+              },
+              modifier = Modifier.weight(1f).testTag("confirm_delete_confirm"),
+            )
+          }
+        }
+      }
+    }
+  }
+
+  val currentWishTarget = wishTarget
+  if (currentWishTarget != null) {
+    SendWishDialog(
+      reminder = currentWishTarget,
+      onDismiss = { wishTarget = null },
+    )
+  }
 }
 
 @Composable
@@ -752,15 +852,15 @@ private fun HeroNextUpCard(
   val countdown = RecurrenceCalculator.countdownLabel(reminder.nextOccurrenceEpochMillis, nowMillis)
 
   GlassSurface(
-    level = GlassLevel.CARD,
-    shape = RoundedCornerShape(28.dp),
+    level = GlassLevel.BAR,
+    shape = RoundedCornerShape(10.dp),
     tintOverlay = palette.primaryAccent,
-    accentBorder = palette.primaryAccent.copy(alpha = 0.45f),
+    accentBorder = palette.primaryAccent.copy(alpha = 0.36f),
     onClick = onClick,
     modifier = Modifier.fillMaxWidth().padding(bottom = 4.dp).testTag("hero_next_up_card"),
   ) {
     Column(
-      modifier = Modifier.fillMaxWidth().padding(20.dp),
+      modifier = Modifier.fillMaxWidth().padding(18.dp),
       verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
       Row(
@@ -768,25 +868,25 @@ private fun HeroNextUpCard(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween,
       ) {
+        Text(
+          text = strings.nextUpLabel.uppercase(),
+          style = MaterialTheme.typography.titleSmall,
+          color = palette.primaryAccent,
+        )
+
         Box(
           modifier =
-            Modifier.clip(CircleShape)
-              .background(palette.primaryAccent.copy(alpha = 0.16f))
-              .border(1.dp, palette.primaryAccent.copy(alpha = 0.30f), CircleShape)
+            Modifier.clip(RoundedCornerShape(6.dp))
+              .background(palette.primaryAccent.copy(alpha = 0.14f))
+              .border(0.75.dp, palette.primaryAccent.copy(alpha = 0.28f), RoundedCornerShape(6.dp))
               .padding(horizontal = 10.dp, vertical = 4.dp),
         ) {
           Text(
-            text = strings.nextUpLabel.uppercase(),
-            style = MaterialTheme.typography.titleSmall,
+            text = countdown,
+            style = MaterialTheme.typography.labelSmall.tabular().copy(fontWeight = FontWeight.Bold),
             color = palette.primaryAccent,
           )
         }
-
-        Text(
-          text = countdown,
-          style = MaterialTheme.typography.labelLarge.tabular().copy(fontWeight = FontWeight.Bold),
-          color = palette.primaryAccent,
-        )
       }
 
       Row(
@@ -795,34 +895,38 @@ private fun HeroNextUpCard(
       ) {
         Box(
           modifier =
-            Modifier.size(48.dp)
-              .clip(CircleShape)
+            Modifier.size(42.dp)
+              .clip(RoundedCornerShape(8.dp))
               .background(style.containerColor)
-              .border(1.dp, style.contentColor.copy(alpha = 0.25f), CircleShape),
+              .border(0.75.dp, style.contentColor.copy(alpha = 0.25f), RoundedCornerShape(8.dp)),
           contentAlignment = Alignment.Center,
         ) {
           Icon(
             imageVector = style.icon,
             contentDescription = style.label,
             tint = style.contentColor,
-            modifier = Modifier.size(23.dp),
+            modifier = Modifier.size(21.dp),
           )
         }
 
-        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
           Text(
             text = reminder.title,
             style = MaterialTheme.typography.titleLarge,
             color = palette.textPrimary,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
+            softWrap = true,
+            maxLines = Int.MAX_VALUE,
           )
+          val occText =
+            if (reminder.hasExplicitTime) "$occDate • $occTime IST"
+            else occDate
+          val milestone = RecurrenceCalculator.milestoneLabel(reminder)
           Text(
-            text = "$occDate • $occTime IST",
-            style = MaterialTheme.typography.bodyMedium.tabular(),
+            text = if (milestone != null) "$occText • $milestone" else occText,
+            style = MaterialTheme.typography.bodySmall.tabular(),
             color = palette.textSecondary.copy(alpha = 0.85f),
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
+            softWrap = true,
+            maxLines = Int.MAX_VALUE,
           )
         }
       }
@@ -839,16 +943,29 @@ private fun GlassFilterPill(
   icon: androidx.compose.ui.graphics.vector.ImageVector? = null,
 ) {
   val palette = LocalRemindlyPalette.current
+  val animSpec = tween<androidx.compose.ui.graphics.Color>(durationMillis = 180)
+  val borderColor by
+    animateColorAsState(
+      targetValue = if (selected) palette.primaryAccent.copy(alpha = 0.55f) else palette.glassBorderBottom,
+      animationSpec = animSpec,
+      label = "filter_pill_border",
+    )
+  val textColor by
+    animateColorAsState(
+      targetValue = if (selected) palette.primaryAccent else palette.textPrimary,
+      animationSpec = animSpec,
+      label = "filter_pill_text",
+    )
   GlassSurface(
     level = if (selected) GlassLevel.BAR else GlassLevel.CARD,
-    shape = CircleShape,
+    shape = RoundedCornerShape(6.dp),
     tintOverlay = if (selected) palette.primaryAccent else null,
-    accentBorder = if (selected) palette.primaryAccent.copy(alpha = 0.55f) else null,
+    accentBorder = borderColor,
     onClick = onClick,
-    modifier = modifier.height(38.dp),
+    modifier = modifier.height(34.dp),
   ) {
     Row(
-      modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+      modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
       verticalAlignment = Alignment.CenterVertically,
       horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
@@ -856,14 +973,14 @@ private fun GlassFilterPill(
         Icon(
           imageVector = icon,
           contentDescription = null,
-          tint = if (selected) palette.primaryAccent else palette.textSecondary,
-          modifier = Modifier.size(15.dp),
+          tint = textColor,
+          modifier = Modifier.size(14.dp),
         )
       }
       Text(
         text = label,
         style = MaterialTheme.typography.labelMedium,
-        color = if (selected) palette.primaryAccent else palette.textPrimary,
+        color = textColor,
       )
     }
   }
@@ -873,40 +990,49 @@ private fun GlassFilterPill(
 private fun SectionStickyHeader(
   title: String,
   count: Int,
+  isToday: Boolean,
   isMissed: Boolean,
 ) {
   val palette = LocalRemindlyPalette.current
-  Box(
-    modifier = Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 2.dp),
-  ) {
-    GlassSurface(
-      level = GlassLevel.BAR,
-      shape = CircleShape,
-      tintOverlay = if (isMissed) palette.dangerColor else null,
-      accentBorder = if (isMissed) palette.dangerColor.copy(alpha = 0.40f) else null,
-    ) {
-      Row(
-        modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-      ) {
-        if (isMissed) {
-          Box(
-            modifier = Modifier.size(7.dp).clip(CircleShape).background(palette.dangerColor),
-          )
-        }
-        Text(
-          text = title.uppercase(),
-          style = MaterialTheme.typography.titleSmall,
-          color = if (isMissed) palette.dangerColor else palette.textSecondary.copy(alpha = 0.85f),
-        )
-        Text(
-          text = count.toString(),
-          style = MaterialTheme.typography.labelSmall.tabular().copy(fontWeight = FontWeight.Bold),
-          color = if (isMissed) palette.dangerColor else palette.primaryAccent,
-        )
-      }
+  val headerColor =
+    when {
+      isMissed -> palette.dangerColor
+      isToday -> palette.primaryAccent
+      else -> palette.textSecondary.copy(alpha = 0.78f)
     }
+  val lineColor =
+    when {
+      isMissed -> palette.dangerColor.copy(alpha = 0.28f)
+      isToday -> palette.primaryAccent.copy(alpha = 0.35f)
+      else -> palette.glassBorderBottom
+    }
+  Row(
+    modifier =
+      Modifier.fillMaxWidth()
+        .background(palette.background.copy(alpha = 0.90f))
+        .padding(top = 10.dp, bottom = 5.dp),
+    verticalAlignment = Alignment.CenterVertically,
+    horizontalArrangement = Arrangement.spacedBy(8.dp),
+  ) {
+    if (isMissed || isToday) {
+      Box(
+        modifier = Modifier.size(7.dp).clip(RoundedCornerShape(2.dp)).background(headerColor),
+      )
+    }
+    Text(
+      text = "${title.uppercase()}  ·  $count",
+      style =
+        MaterialTheme.typography.titleSmall.tabular().copy(
+          fontWeight = if (isToday || isMissed) FontWeight.Bold else FontWeight.Medium,
+        ),
+      color = headerColor,
+    )
+    Box(
+      modifier =
+        Modifier.weight(1f)
+          .height(if (isToday) 1.dp else 0.75.dp)
+          .background(lineColor),
+    )
   }
 }
 
@@ -914,6 +1040,7 @@ private fun SectionStickyHeader(
 private fun HomeEmptyState(
   hasActiveFilters: Boolean,
   onAddReminder: () -> Unit,
+  onBulkAddReminder: () -> Unit,
   onClearFilters: () -> Unit,
 ) {
   val palette = LocalRemindlyPalette.current
@@ -1005,13 +1132,25 @@ private fun HomeEmptyState(
         modifier = Modifier.testTag("clear_filters_button"),
       )
     } else {
-      GlassPillButton(
-        text = strings.createFirstReminder,
-        icon = Icons.Rounded.Add,
-        isPrimary = true,
-        onClick = onAddReminder,
-        modifier = Modifier.testTag("empty_add_button"),
-      )
+      Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+      ) {
+        GlassPillButton(
+          text = strings.createFirstReminder,
+          icon = Icons.Rounded.Add,
+          isPrimary = true,
+          onClick = onAddReminder,
+          modifier = Modifier.testTag("empty_add_button"),
+        )
+        GlassPillButton(
+          text = strings.bulkAddTitle,
+          icon = Icons.Outlined.PlaylistAdd,
+          isPrimary = false,
+          onClick = onBulkAddReminder,
+          modifier = Modifier.testTag("empty_bulk_add_button"),
+        )
+      }
     }
   }
 }

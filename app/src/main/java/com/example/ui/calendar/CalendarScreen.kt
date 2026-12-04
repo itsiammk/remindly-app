@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -29,28 +30,34 @@ import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
 import com.example.domain.model.Reminder
 import com.example.domain.model.UserPreferences
 import com.example.domain.time.IstDate
 import com.example.domain.time.RecurrenceCalculator
 import com.example.ui.components.IstMonthCalendarGrid
 import com.example.ui.components.ReminderCard
+import com.example.ui.components.SendWishDialog
 import com.example.ui.localization.LocalStrings
 import com.example.ui.theme.AmbientOrbBackground
 import com.example.ui.theme.GlassIconButton
 import com.example.ui.theme.GlassLevel
+import com.example.ui.theme.GlassPillButton
 import com.example.ui.theme.GlassSurface
 import com.example.ui.theme.LocalRemindlyPalette
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 
 private val MONTH_NAMES_FULL =
@@ -78,13 +85,23 @@ fun CalendarScreen(
   onMarkDone: (Reminder) -> Unit,
   onTogglePause: (Reminder) -> Unit,
   onDelete: (Reminder) -> Unit,
+  onScrolledChanged: (Boolean) -> Unit = {},
 ) {
   val palette = LocalRemindlyPalette.current
   val strings = LocalStrings.current
   val scope = rememberCoroutineScope()
+  val listState = rememberLazyListState()
+
+  LaunchedEffect(listState) {
+    snapshotFlow { listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 12 }
+      .distinctUntilChanged()
+      .collect { scrolled -> onScrolledChanged(scrolled) }
+  }
 
   val todayIst = remember(nowMillis) { IstDate.today(nowMillis) }
   var selectedDate by remember { mutableStateOf(todayIst) }
+  var deleteConfirmTarget by remember { mutableStateOf<Reminder?>(null) }
+  var wishTarget by remember { mutableStateOf<Reminder?>(null) }
 
   val basePage = 1200
   val pagerState = rememberPagerState(initialPage = basePage, pageCount = { 2401 })
@@ -128,6 +145,7 @@ fun CalendarScreen(
       contentAlignment = Alignment.TopCenter,
     ) {
       LazyColumn(
+        state = listState,
         modifier = Modifier.fillMaxSize().widthIn(max = 680.dp),
         contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 112.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
@@ -156,11 +174,11 @@ fun CalendarScreen(
         item(key = "calendar_glass_card") {
           GlassSurface(
             level = GlassLevel.CARD,
-            shape = RoundedCornerShape(28.dp),
+            shape = RoundedCornerShape(10.dp),
             modifier = Modifier.fillMaxWidth().testTag("calendar_month_card"),
           ) {
             Column(
-              modifier = Modifier.fillMaxWidth().padding(18.dp),
+              modifier = Modifier.fillMaxWidth().padding(16.dp),
               verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
               Row(
@@ -284,11 +302,67 @@ fun CalendarScreen(
               onClick = { onEditReminder(reminder.id) },
               onMarkDone = { onMarkDone(reminder) },
               onTogglePause = { onTogglePause(reminder) },
-              onDelete = { onDelete(reminder) },
+              onDelete = { deleteConfirmTarget = reminder },
+              onSendWish = { wishTarget = reminder },
             )
           }
         }
       }
     }
+  }
+
+  val pendingDelete = deleteConfirmTarget
+  if (pendingDelete != null) {
+    Dialog(onDismissRequest = { deleteConfirmTarget = null }) {
+      GlassSurface(
+        level = GlassLevel.DIALOG,
+        shape = RoundedCornerShape(12.dp),
+      ) {
+        Column(
+          modifier = Modifier.fillMaxWidth().padding(22.dp),
+          verticalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+          Text(
+            text = strings.deleteConfirmTitle,
+            style = MaterialTheme.typography.titleLarge,
+            color = palette.textPrimary,
+          )
+          Text(
+            text = strings.deleteConfirmBody(pendingDelete.title),
+            style = MaterialTheme.typography.bodyMedium,
+            color = palette.textSecondary,
+          )
+          Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+          ) {
+            GlassPillButton(
+              text = strings.cancel,
+              isPrimary = false,
+              onClick = { deleteConfirmTarget = null },
+              modifier = Modifier.weight(1f),
+            )
+            GlassPillButton(
+              text = strings.delete,
+              isPrimary = true,
+              onClick = {
+                onDelete(pendingDelete)
+                deleteConfirmTarget = null
+              },
+              modifier = Modifier.weight(1f),
+            )
+          }
+        }
+      }
+    }
+  }
+
+  val currentWish = wishTarget
+  if (currentWish != null) {
+    SendWishDialog(
+      reminder = currentWish,
+      onDismiss = { wishTarget = null },
+    )
   }
 }

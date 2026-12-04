@@ -4,7 +4,10 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -46,6 +49,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.outlined.Alarm
 import androidx.compose.material.icons.outlined.CalendarMonth
+import androidx.compose.material.icons.outlined.CardGiftcard
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.EditCalendar
 import androidx.compose.material.icons.outlined.NotificationsActive
@@ -85,6 +89,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.R
 import com.example.domain.model.DeliveryChannel
 import com.example.domain.model.OffsetType
+import com.example.domain.model.Reminder
 import com.example.domain.model.ReminderCategory
 import com.example.domain.model.RepeatRuleType
 import com.example.domain.model.Weekday
@@ -93,6 +98,7 @@ import com.example.domain.time.IstTime
 import com.example.domain.time.OffsetCalculator
 import com.example.ui.components.IstDatePickerDialog
 import com.example.ui.components.IstTimePickerDialog
+import com.example.ui.components.SendWishDialog
 import com.example.ui.components.categoryIcon
 import com.example.ui.components.categoryLabel
 import com.example.ui.components.categoryStyle
@@ -132,16 +138,25 @@ fun ReminderEditorScreen(
 @Composable
 fun ReminderEditorSheetOverlay(
   viewModel: ReminderEditorViewModel,
+  bulkViewModel: BulkReminderViewModel? = null,
+  initialBulkMode: Boolean = false,
   onDismiss: () -> Unit,
   onDeleted: (Long, String) -> Unit,
+  onBulkSaved: (Int) -> Unit = {},
 ) {
   val palette = LocalRemindlyPalette.current
+  val strings = LocalStrings.current
+  val singleState by viewModel.uiState.collectAsStateWithLifecycle()
+  var isBulkMode by remember(initialBulkMode, singleState.isEditMode) {
+    mutableStateOf(initialBulkMode && !singleState.isEditMode && bulkViewModel != null)
+  }
+
   BackHandler(onBack = onDismiss)
 
   Box(
     modifier =
       Modifier.fillMaxSize()
-        .background(Color.Black.copy(alpha = if (palette.isDark) 0.56f else 0.34f))
+        .background(Color.Black.copy(alpha = if (palette.isDark) 0.62f else 0.36f))
         .clickable(
           interactionSource = remember { MutableInteractionSource() },
           indication = null,
@@ -151,7 +166,7 @@ fun ReminderEditorSheetOverlay(
   ) {
     GlassSurface(
       level = GlassLevel.BAR,
-      shape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp),
+      shape = RoundedCornerShape(topStart = 14.dp, topEnd = 14.dp),
       modifier =
         Modifier.fillMaxWidth()
           .widthIn(max = 680.dp)
@@ -163,12 +178,111 @@ fun ReminderEditorSheetOverlay(
             onClick = {},
           ),
     ) {
-      ReminderEditorSheetContent(
-        viewModel = viewModel,
-        isBottomSheet = true,
-        onDismiss = onDismiss,
-        onDeleted = onDeleted,
-      )
+      if (isBulkMode && bulkViewModel != null && !singleState.isEditMode) {
+        Column(modifier = Modifier.fillMaxSize().widthIn(max = 660.dp)) {
+          Box(
+            modifier = Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 4.dp),
+            contentAlignment = Alignment.Center,
+          ) {
+            Box(
+              modifier =
+                Modifier.width(36.dp)
+                  .height(4.dp)
+                  .clip(RoundedCornerShape(2.dp))
+                  .background(palette.textSecondary.copy(alpha = 0.35f)),
+            )
+          }
+
+          Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+          ) {
+            GlassIconButton(
+              icon = Icons.Rounded.Close,
+              contentDescription = stringResource(R.string.nav_back),
+              size = 40.dp,
+              onClick = onDismiss,
+              modifier = Modifier.testTag("editor_back_button"),
+            )
+
+            SingleBulkSegmentedSwitch(
+              isBulkMode = true,
+              singleLabel = strings.singleModeLabel,
+              bulkLabel = strings.bulkModeLabel,
+              onSelectBulk = { isBulkMode = it },
+            )
+
+            Spacer(modifier = Modifier.size(40.dp))
+          }
+
+          BulkReminderSheetContent(
+            viewModel = bulkViewModel,
+            onSaved = onBulkSaved,
+            modifier = Modifier.weight(1f),
+          )
+        }
+      } else {
+        ReminderEditorSheetContent(
+          viewModel = viewModel,
+          isBottomSheet = true,
+          showSingleBulkToggle = !singleState.isEditMode && bulkViewModel != null,
+          onSwitchToBulk = { isBulkMode = true },
+          onDismiss = onDismiss,
+          onDeleted = onDeleted,
+        )
+      }
+    }
+  }
+}
+
+@Composable
+private fun SingleBulkSegmentedSwitch(
+  isBulkMode: Boolean,
+  singleLabel: String,
+  bulkLabel: String,
+  onSelectBulk: (Boolean) -> Unit,
+) {
+  val palette = LocalRemindlyPalette.current
+  GlassSurface(
+    level = GlassLevel.CARD,
+    shape = RoundedCornerShape(8.dp),
+  ) {
+    Row(
+      modifier = Modifier.padding(3.dp),
+      horizontalArrangement = Arrangement.spacedBy(3.dp),
+      verticalAlignment = Alignment.CenterVertically,
+    ) {
+      listOf(false to singleLabel, true to bulkLabel).forEach { (bulk, label) ->
+        val selected = isBulkMode == bulk
+        val segBg by
+          animateColorAsState(
+            targetValue = if (selected) palette.primaryAccent else Color.Transparent,
+            animationSpec = tween(180),
+            label = "single_bulk_bg",
+          )
+        val segFg by
+          animateColorAsState(
+            targetValue = if (selected) palette.onPrimaryAccent else palette.textSecondary,
+            animationSpec = tween(180),
+            label = "single_bulk_fg",
+          )
+        Box(
+          modifier =
+            Modifier.clip(RoundedCornerShape(6.dp))
+              .background(segBg)
+              .clickable { onSelectBulk(bulk) }
+              .padding(horizontal = 16.dp, vertical = 7.dp)
+              .testTag(if (bulk) "mode_bulk_pill" else "mode_single_pill"),
+          contentAlignment = Alignment.Center,
+        ) {
+          Text(
+            text = label,
+            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+            color = segFg,
+          )
+        }
+      }
     }
   }
 }
@@ -179,6 +293,8 @@ fun ReminderEditorSheetContent(
   isBottomSheet: Boolean,
   onDismiss: () -> Unit,
   onDeleted: (Long, String) -> Unit,
+  showSingleBulkToggle: Boolean = false,
+  onSwitchToBulk: () -> Unit = {},
 ) {
   val palette = LocalRemindlyPalette.current
   val strings = LocalStrings.current
@@ -190,6 +306,7 @@ fun ReminderEditorSheetContent(
   var showCustomOffsetDialog by remember { mutableStateOf(false) }
   var showMoveOccDatePicker by remember { mutableStateOf(false) }
   var moveOccPendingDate by remember { mutableStateOf<IstDate?>(null) }
+  var showSendWishDialog by remember { mutableStateOf(false) }
   var savedConfirmation by remember { mutableStateOf(false) }
 
   LaunchedEffect(Unit) {
@@ -215,9 +332,9 @@ fun ReminderEditorSheetContent(
       ) {
         Box(
           modifier =
-            Modifier.width(42.dp)
+            Modifier.width(36.dp)
               .height(4.dp)
-              .clip(CircleShape)
+              .clip(RoundedCornerShape(2.dp))
               .background(palette.textSecondary.copy(alpha = 0.35f)),
         )
       }
@@ -234,31 +351,40 @@ fun ReminderEditorSheetContent(
       GlassIconButton(
         icon = if (isBottomSheet) Icons.Rounded.Close else Icons.AutoMirrored.Rounded.ArrowBack,
         contentDescription = stringResource(R.string.nav_back),
-        size = 42.dp,
+        size = 40.dp,
         onClick = onDismiss,
         modifier = Modifier.testTag("editor_back_button"),
       )
 
-      Text(
-        text =
-          stringResource(
-            if (state.isEditMode) R.string.form_edit_title else R.string.form_new_title
-          ),
-        style = MaterialTheme.typography.titleLarge,
-        color = palette.textPrimary,
-      )
+      if (showSingleBulkToggle && !state.isEditMode) {
+        SingleBulkSegmentedSwitch(
+          isBulkMode = false,
+          singleLabel = strings.singleModeLabel,
+          bulkLabel = strings.bulkModeLabel,
+          onSelectBulk = { bulk -> if (bulk) onSwitchToBulk() },
+        )
+      } else {
+        Text(
+          text =
+            stringResource(
+              if (state.isEditMode) R.string.form_edit_title else R.string.form_new_title
+            ),
+          style = MaterialTheme.typography.titleLarge,
+          color = palette.textPrimary,
+        )
+      }
 
       if (state.isEditMode) {
         GlassIconButton(
           icon = Icons.Outlined.DeleteOutline,
           contentDescription = stringResource(R.string.action_delete),
           tint = palette.dangerColor,
-          size = 42.dp,
+          size = 40.dp,
           onClick = { showDeleteConfirm = true },
           modifier = Modifier.testTag("editor_delete_button"),
         )
       } else {
-        Spacer(modifier = Modifier.size(42.dp))
+        Spacer(modifier = Modifier.size(40.dp))
       }
     }
 
@@ -280,6 +406,7 @@ fun ReminderEditorSheetContent(
           Modifier.weight(1f)
             .fillMaxWidth()
             .verticalScroll(rememberScrollState())
+            .animateContentSize(spring(dampingRatio = 0.88f, stiffness = Spring.StiffnessMediumLow))
             .padding(horizontal = 20.dp, vertical = 6.dp),
         verticalArrangement = Arrangement.spacedBy(20.dp),
       ) {
@@ -360,7 +487,7 @@ fun ReminderEditorSheetContent(
               val catStyle = categoryStyle(cat)
               GlassSurface(
                 level = if (selected) GlassLevel.BAR else GlassLevel.CARD,
-                shape = CircleShape,
+                shape = RoundedCornerShape(6.dp),
                 tintOverlay = if (selected) catStyle.contentColor else null,
                 accentBorder = if (selected) catStyle.contentColor.copy(alpha = 0.65f) else null,
                 onClick = { viewModel.onCategorySelected(cat) },
@@ -396,7 +523,7 @@ fun ReminderEditorSheetContent(
           ) {
             GlassSurface(
               level = GlassLevel.CARD,
-              shape = RoundedCornerShape(22.dp),
+              shape = RoundedCornerShape(10.dp),
               onClick = { showDatePicker = true },
               modifier = Modifier.weight(1f).testTag("date_picker_row"),
             ) {
@@ -430,7 +557,7 @@ fun ReminderEditorSheetContent(
 
             GlassSurface(
               level = GlassLevel.CARD,
-              shape = RoundedCornerShape(22.dp),
+              shape = RoundedCornerShape(10.dp),
               tintOverlay = if (state.hasExplicitTime) palette.primaryAccent else null,
               onClick = {
                 if (state.hasExplicitTime) {
@@ -475,7 +602,7 @@ fun ReminderEditorSheetContent(
 
           GlassSurface(
             level = GlassLevel.CARD,
-            shape = RoundedCornerShape(22.dp),
+            shape = RoundedCornerShape(10.dp),
           ) {
             Column(
               modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
@@ -568,7 +695,7 @@ fun ReminderEditorSheetContent(
               val selected = state.repeatRule == rule
               GlassSurface(
                 level = if (selected) GlassLevel.BAR else GlassLevel.CARD,
-                shape = CircleShape,
+                shape = RoundedCornerShape(6.dp),
                 tintOverlay = if (selected) palette.primaryAccent else null,
                 accentBorder = if (selected) palette.primaryAccent.copy(alpha = 0.6f) else null,
                 onClick = { viewModel.onRepeatRuleSelected(rule) },
@@ -603,20 +730,35 @@ fun ReminderEditorSheetContent(
                 ) {
                   Weekday.entries.forEach { day ->
                     val selected = day in state.selectedWeekdays
+                    val dayBg by
+                      animateColorAsState(
+                        targetValue =
+                          if (selected) palette.primaryAccent
+                          else palette.cardGlassBase.copy(alpha = if (palette.isDark) 0.12f else 0.6f),
+                        animationSpec = tween(180),
+                        label = "weekday_bg",
+                      )
+                    val dayBorder by
+                      animateColorAsState(
+                        targetValue = if (selected) palette.primaryAccent else palette.glassBorderBottom,
+                        animationSpec = tween(180),
+                        label = "weekday_border",
+                      )
+                    val dayFg by
+                      animateColorAsState(
+                        targetValue = if (selected) palette.onPrimaryAccent else palette.textPrimary,
+                        animationSpec = tween(180),
+                        label = "weekday_fg",
+                      )
                     Box(
                       modifier =
                         Modifier.size(40.dp)
-                          .clip(CircleShape)
-                          .background(
-                            if (selected) palette.primaryAccent
-                            else palette.cardGlassBase.copy(alpha = if (palette.isDark) 0.12f else 0.6f)
-                          )
+                          .clip(RoundedCornerShape(8.dp))
+                          .background(dayBg)
                           .border(
                             width = 1.dp,
-                            color =
-                              if (selected) palette.primaryAccent
-                              else palette.glassBorderTop,
-                            shape = CircleShape,
+                            color = dayBorder,
+                            shape = RoundedCornerShape(8.dp),
                           )
                           .clickable { viewModel.onWeekdayToggled(day) }
                           .testTag("weekday_${day.name.lowercase()}"),
@@ -625,7 +767,7 @@ fun ReminderEditorSheetContent(
                       Text(
                         text = day.shortLabel.take(1),
                         style = MaterialTheme.typography.labelLarge,
-                        color = if (selected) palette.onPrimaryAccent else palette.textPrimary,
+                        color = dayFg,
                       )
                     }
                   }
@@ -758,7 +900,7 @@ fun ReminderEditorSheetContent(
                   val isAlarm = offset.deliveryChannel == DeliveryChannel.ALARM
                   Box(
                     modifier =
-                      Modifier.clip(CircleShape)
+                      Modifier.clip(RoundedCornerShape(6.dp))
                         .background(
                           if (isAlarm) palette.primaryAccent.copy(alpha = 0.16f)
                           else palette.cardGlassBase.copy(alpha = if (palette.isDark) 0.12f else 0.5f)
@@ -766,8 +908,8 @@ fun ReminderEditorSheetContent(
                         .border(
                           1.dp,
                           if (isAlarm) palette.primaryAccent.copy(alpha = 0.35f)
-                          else palette.glassBorderTop,
-                          CircleShape,
+                          else palette.glassBorderBottom,
+                          RoundedCornerShape(6.dp),
                         )
                         .clickable { viewModel.onOffsetChannelToggled(index) }
                         .minimumInteractiveComponentSize()
@@ -880,7 +1022,7 @@ fun ReminderEditorSheetContent(
                       Box(
                         modifier =
                           Modifier.size(8.dp)
-                            .clip(CircleShape)
+                            .clip(RoundedCornerShape(3.dp))
                             .background(palette.primaryAccent),
                       )
                       if (idx < plannedFires.lastIndex) {
@@ -1022,6 +1164,21 @@ fun ReminderEditorSheetContent(
           }
         }
 
+        // Send wish quick action when editing Birthday or Anniversary
+        if (
+          state.isEditMode &&
+            (state.category == ReminderCategory.BIRTHDAY ||
+              state.category == ReminderCategory.ANNIVERSARY)
+        ) {
+          GlassPillButton(
+            text = strings.sendWish,
+            icon = Icons.Outlined.CardGiftcard,
+            isPrimary = false,
+            onClick = { showSendWishDialog = true },
+            modifier = Modifier.fillMaxWidth().testTag("editor_send_wish_button"),
+          )
+        }
+
         Spacer(modifier = Modifier.height(12.dp))
       }
     }
@@ -1029,7 +1186,7 @@ fun ReminderEditorSheetContent(
     // Pinned Bottom Glowing Save Pill Footer
     GlassSurface(
       level = GlassLevel.BAR,
-      shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
+      shape = RoundedCornerShape(topStart = 14.dp, topEnd = 14.dp),
     ) {
       Box(
         modifier =
@@ -1112,19 +1269,19 @@ fun ReminderEditorSheetContent(
     Dialog(onDismissRequest = { showDeleteConfirm = false }) {
       GlassSurface(
         level = GlassLevel.DIALOG,
-        shape = RoundedCornerShape(28.dp),
+        shape = RoundedCornerShape(12.dp),
       ) {
         Column(
           modifier = Modifier.fillMaxWidth().padding(22.dp),
           verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
           Text(
-            text = "Delete reminder?",
+            text = strings.deleteConfirmTitle,
             style = MaterialTheme.typography.titleLarge,
             color = palette.textPrimary,
           )
           Text(
-            text = "\"${state.title}\" will be removed. You can undo right after.",
+            text = strings.deleteConfirmBody(state.title),
             style = MaterialTheme.typography.bodyMedium,
             color = palette.textSecondary,
           )
@@ -1134,13 +1291,13 @@ fun ReminderEditorSheetContent(
             verticalAlignment = Alignment.CenterVertically,
           ) {
             GlassPillButton(
-              text = "Cancel",
+              text = strings.cancel,
               isPrimary = false,
               onClick = { showDeleteConfirm = false },
               modifier = Modifier.weight(1f),
             )
             GlassPillButton(
-              text = "Delete",
+              text = strings.delete,
               isPrimary = true,
               onClick = {
                 showDeleteConfirm = false
@@ -1152,6 +1309,26 @@ fun ReminderEditorSheetContent(
         }
       }
     }
+  }
+
+  if (showSendWishDialog) {
+    val wishReminder =
+      remember(state) {
+        Reminder(
+          id = state.reminderId ?: 0L,
+          title = state.title.trim().ifEmpty { "Friend" },
+          category = state.category,
+          anchorYear = state.date.year,
+          anchorMonth = state.date.month,
+          anchorDay = state.date.day,
+          yearKnown = state.yearKnown,
+          nextOccurrenceEpochMillis = state.previewOccurrenceMillis(System.currentTimeMillis()),
+        )
+      }
+    SendWishDialog(
+      reminder = wishReminder,
+      onDismiss = { showSendWishDialog = false },
+    )
   }
 }
 
@@ -1177,7 +1354,7 @@ private fun AddCustomOffsetDialog(
   Dialog(onDismissRequest = onDismiss) {
     GlassSurface(
       level = GlassLevel.DIALOG,
-      shape = RoundedCornerShape(28.dp),
+      shape = RoundedCornerShape(12.dp),
     ) {
       Column(
         modifier = Modifier.fillMaxWidth().padding(20.dp),
@@ -1189,12 +1366,13 @@ private fun AddCustomOffsetDialog(
           color = palette.textPrimary,
         )
 
-        // Before vs Exact segmented glass pill
+        // Before vs Exact segmented bar
         Row(
           modifier =
             Modifier.fillMaxWidth()
-              .clip(CircleShape)
+              .clip(RoundedCornerShape(8.dp))
               .background(palette.cardGlassBase.copy(alpha = if (palette.isDark) 0.14f else 0.55f))
+              .border(1.dp, palette.glassBorderBottom, RoundedCornerShape(8.dp))
               .padding(4.dp),
           horizontalArrangement = Arrangement.spacedBy(4.dp),
         ) {
@@ -1203,7 +1381,7 @@ private fun AddCustomOffsetDialog(
             Box(
               modifier =
                 Modifier.weight(1f)
-                  .clip(CircleShape)
+                  .clip(RoundedCornerShape(6.dp))
                   .background(if (selected) palette.primaryAccent else Color.Transparent)
                   .clickable { isExactMode = exact }
                   .padding(vertical = 8.dp),
@@ -1225,7 +1403,7 @@ private fun AddCustomOffsetDialog(
         ) { exactMode ->
           if (!exactMode) {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-              GlassSurface(level = GlassLevel.CARD, shape = RoundedCornerShape(16.dp)) {
+              GlassSurface(level = GlassLevel.CARD, shape = RoundedCornerShape(8.dp)) {
                 Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp)) {
                   Text(
                     text = "AMOUNT",
@@ -1260,15 +1438,15 @@ private fun AddCustomOffsetDialog(
                   Box(
                     modifier =
                       Modifier.weight(1f)
-                        .clip(CircleShape)
+                        .clip(RoundedCornerShape(6.dp))
                         .background(
                           if (selected) palette.primaryAccent.copy(alpha = 0.18f)
                           else palette.cardGlassBase.copy(alpha = if (palette.isDark) 0.10f else 0.50f)
                         )
                         .border(
                           1.dp,
-                          if (selected) palette.primaryAccent else palette.glassBorderTop,
-                          CircleShape,
+                          if (selected) palette.primaryAccent else palette.glassBorderBottom,
+                          RoundedCornerShape(6.dp),
                         )
                         .clickable { relativeUnit = unitType }
                         .padding(vertical = 8.dp),
@@ -1301,12 +1479,13 @@ private fun AddCustomOffsetDialog(
           }
         }
 
-        // Notify vs Alarm segmented pill
+        // Notify vs Alarm segmented bar
         Row(
           modifier =
             Modifier.fillMaxWidth()
-              .clip(CircleShape)
+              .clip(RoundedCornerShape(8.dp))
               .background(palette.cardGlassBase.copy(alpha = if (palette.isDark) 0.14f else 0.55f))
+              .border(1.dp, palette.glassBorderBottom, RoundedCornerShape(8.dp))
               .padding(4.dp),
           horizontalArrangement = Arrangement.spacedBy(4.dp),
         ) {
@@ -1315,7 +1494,7 @@ private fun AddCustomOffsetDialog(
             Box(
               modifier =
                 Modifier.weight(1f)
-                  .clip(CircleShape)
+                  .clip(RoundedCornerShape(6.dp))
                   .background(if (selected) palette.primaryAccent else Color.Transparent)
                   .clickable { channel = ch }
                   .padding(vertical = 8.dp),

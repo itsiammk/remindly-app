@@ -276,7 +276,7 @@ fun ReliabilityCheckScreen(
         if (fromOnboarding) {
           GlassSurface(
             level = GlassLevel.BAR,
-            shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
+            shape = RoundedCornerShape(topStart = 14.dp, topEnd = 14.dp),
           ) {
             Box(
               modifier =
@@ -330,9 +330,9 @@ private fun PermissionCheckCard(
       Box(
         modifier =
           Modifier.size(42.dp)
-            .clip(CircleShape)
+            .clip(RoundedCornerShape(8.dp))
             .background(accent.copy(alpha = 0.16f))
-            .border(1.dp, accent.copy(alpha = 0.25f), CircleShape),
+            .border(1.dp, accent.copy(alpha = 0.25f), RoundedCornerShape(8.dp)),
         contentAlignment = Alignment.Center,
       ) {
         Icon(
@@ -360,9 +360,9 @@ private fun PermissionCheckCard(
       if (isOk) {
         Box(
           modifier =
-            Modifier.clip(CircleShape)
+            Modifier.clip(RoundedCornerShape(6.dp))
               .background(palette.primaryAccent.copy(alpha = 0.16f))
-              .border(1.dp, palette.primaryAccent.copy(alpha = 0.28f), CircleShape)
+              .border(1.dp, palette.primaryAccent.copy(alpha = 0.28f), RoundedCornerShape(6.dp))
               .padding(horizontal = 10.dp, vertical = 5.dp),
         ) {
           Text(
@@ -428,7 +428,7 @@ private fun OemGuideCard(
             if (isDetectedPhone) {
               Box(
                 modifier =
-                  Modifier.clip(CircleShape)
+                  Modifier.clip(RoundedCornerShape(6.dp))
                     .background(palette.primaryAccent.copy(alpha = 0.16f))
                     .padding(horizontal = 8.dp, vertical = 2.dp),
               ) {

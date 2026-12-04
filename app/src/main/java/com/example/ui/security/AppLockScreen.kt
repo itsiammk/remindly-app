@@ -17,7 +17,7 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Backspace
 import androidx.compose.material.icons.outlined.Fingerprint
@@ -100,10 +100,10 @@ fun AppLockScreen(
       ) {
         GlassSurface(
           level = GlassLevel.CARD,
-          shape = CircleShape,
+          shape = RoundedCornerShape(12.dp),
           tintOverlay = palette.primaryAccent,
           accentBorder = palette.primaryAccent.copy(alpha = 0.40f),
-          modifier = Modifier.size(76.dp),
+          modifier = Modifier.size(72.dp),
         ) {
           Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             Icon(
@@ -143,8 +143,8 @@ fun AppLockScreen(
             val filled = index < enteredPin.length
             Box(
               modifier =
-                Modifier.size(16.dp)
-                  .clip(CircleShape)
+                Modifier.size(14.dp)
+                  .clip(RoundedCornerShape(4.dp))
                   .background(
                     when {
                       showError -> palette.dangerColor.copy(alpha = 0.45f)
@@ -158,9 +158,9 @@ fun AppLockScreen(
                       when {
                         showError -> palette.dangerColor
                         filled -> palette.primaryAccent
-                        else -> palette.glassBorderTop
+                        else -> palette.glassBorderBottom
                       },
-                    shape = CircleShape,
+                    shape = RoundedCornerShape(4.dp),
                   ),
             )
           }
@@ -202,7 +202,7 @@ fun AppLockScreen(
             if (biometricAvailable) {
               GlassSurface(
                 level = GlassLevel.CARD,
-                shape = CircleShape,
+                shape = RoundedCornerShape(10.dp),
                 tintOverlay = palette.primaryAccent,
                 accentBorder = palette.primaryAccent.copy(alpha = 0.45f),
                 onClick = onRequestBiometric,
@@ -229,7 +229,7 @@ fun AppLockScreen(
 
             GlassSurface(
               level = GlassLevel.CARD,
-              shape = CircleShape,
+              shape = RoundedCornerShape(10.dp),
               onClick = {
                 if (enteredPin.isNotEmpty()) {
                   enteredPin = enteredPin.dropLast(1)
@@ -273,7 +273,7 @@ private fun PinDigitKey(
   val palette = LocalRemindlyPalette.current
   GlassSurface(
     level = GlassLevel.CARD,
-    shape = CircleShape,
+    shape = RoundedCornerShape(10.dp),
     onClick = onClick,
     modifier = modifier.size(72.dp),
   ) {

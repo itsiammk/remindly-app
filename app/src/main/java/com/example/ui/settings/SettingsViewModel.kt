@@ -10,6 +10,8 @@ import com.example.data.preferences.PreferencesRepository
 import com.example.data.repository.ReminderRepository
 import com.example.domain.model.AccentPalette
 import com.example.domain.model.AlarmSoundOption
+import com.example.domain.model.AppDisplaySize
+import com.example.domain.model.AppFontFamily
 import com.example.domain.model.AppLanguage
 import com.example.domain.model.AppThemeMode
 import com.example.domain.model.DeliveryChannel
@@ -155,6 +157,14 @@ class SettingsViewModel(
 
   fun disableAppLock() {
     viewModelScope.launch { preferencesRepository.disableAppLock() }
+  }
+
+  fun setFontFamily(fontFamily: AppFontFamily) {
+    viewModelScope.launch { preferencesRepository.setFontFamily(fontFamily) }
+  }
+
+  fun setDisplaySize(displaySize: AppDisplaySize) {
+    viewModelScope.launch { preferencesRepository.setDisplaySize(displaySize) }
   }
 
   fun scheduleTestInOneMinute(channel: DeliveryChannel): Long =

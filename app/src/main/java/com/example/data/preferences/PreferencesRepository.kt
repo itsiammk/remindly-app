@@ -11,6 +11,8 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.example.domain.model.AccentPalette
 import com.example.domain.model.AlarmSoundOption
+import com.example.domain.model.AppDisplaySize
+import com.example.domain.model.AppFontFamily
 import com.example.domain.model.AppLanguage
 import com.example.domain.model.AppThemeMode
 import com.example.domain.model.DeliveryChannel
@@ -50,6 +52,8 @@ class PreferencesRepository(private val context: Context) {
     val APP_LOCK_PIN_HASH = stringPreferencesKey("app_lock_pin_hash")
     val APP_LOCK_USE_BIOMETRIC = booleanPreferencesKey("app_lock_use_biometric")
     val APP_LOCK_TIMEOUT_SECONDS = intPreferencesKey("app_lock_timeout_seconds")
+    val FONT_FAMILY = stringPreferencesKey("font_family")
+    val DISPLAY_SIZE = stringPreferencesKey("display_size")
   }
 
   val userPreferences: Flow<UserPreferences> =
@@ -103,6 +107,12 @@ class PreferencesRepository(private val context: Context) {
         appLockPinHash = prefs[Keys.APP_LOCK_PIN_HASH].orEmpty(),
         appLockUseBiometric = prefs[Keys.APP_LOCK_USE_BIOMETRIC] ?: true,
         appLockTimeoutSeconds = prefs[Keys.APP_LOCK_TIMEOUT_SECONDS] ?: 0,
+        fontFamily =
+          prefs[Keys.FONT_FAMILY]?.let { runCatching { AppFontFamily.valueOf(it) }.getOrNull() }
+            ?: AppFontFamily.INTER,
+        displaySize =
+          prefs[Keys.DISPLAY_SIZE]?.let { runCatching { AppDisplaySize.valueOf(it) }.getOrNull() }
+            ?: AppDisplaySize.MEDIUM,
       )
     }
 
@@ -214,5 +224,13 @@ class PreferencesRepository(private val context: Context) {
       it[Keys.APP_LOCK_ENABLED] = false
       it[Keys.APP_LOCK_PIN_HASH] = ""
     }
+  }
+
+  suspend fun setFontFamily(fontFamily: AppFontFamily) {
+    context.remindlyDataStore.edit { it[Keys.FONT_FAMILY] = fontFamily.name }
+  }
+
+  suspend fun setDisplaySize(displaySize: AppDisplaySize) {
+    context.remindlyDataStore.edit { it[Keys.DISPLAY_SIZE] = displaySize.name }
   }
 }

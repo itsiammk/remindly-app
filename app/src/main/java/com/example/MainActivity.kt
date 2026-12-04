@@ -80,6 +80,8 @@ class MainActivity : FragmentActivity() {
             themeMode = loadedPrefs.themeMode,
             accentPalette = loadedPrefs.accentPalette,
             lowPowerVisuals = loadedPrefs.lowPowerVisuals,
+            fontFamily = loadedPrefs.fontFamily,
+            displaySize = loadedPrefs.displaySize,
           ) {
             if (loadedPrefs.appLockEnabled && loadedPrefs.appLockPinHash.isNotBlank() && !isAppUnlocked) {
               val strings = stringsForLanguage(loadedPrefs.appLanguage)

@@ -1,6 +1,11 @@
 package com.example.ui.settings
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -47,6 +52,7 @@ import androidx.compose.material.icons.outlined.NotificationsNone
 import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.outlined.School
 import androidx.compose.material.icons.outlined.Shield
+import androidx.compose.material.icons.outlined.TextFields
 import androidx.compose.material.icons.outlined.VerifiedUser
 import androidx.compose.material.icons.outlined.Widgets
 import androidx.compose.material.icons.rounded.PlayArrow
@@ -62,12 +68,14 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -82,6 +90,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -93,6 +102,8 @@ import com.example.R
 import com.example.alarm.AlarmSoundPlayer
 import com.example.alarm.PermissionAndOemHelper
 import com.example.domain.model.AlarmSoundOption
+import com.example.domain.model.AppDisplaySize
+import com.example.domain.model.AppFontFamily
 import com.example.domain.model.AppLanguage
 import com.example.domain.model.AppThemeMode
 import com.example.domain.model.DeliveryChannel
@@ -115,9 +126,11 @@ import com.example.ui.theme.GlassPillButton
 import com.example.ui.theme.GlassSurface
 import com.example.ui.theme.GlassSwitch
 import com.example.ui.theme.LocalRemindlyPalette
+import com.example.ui.theme.rememberAppFontFamily
 import com.example.ui.theme.tabular
 import com.example.ui.theme.visualPaletteFor
 import com.example.widget.RemindlyWidgetUpdater
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -130,6 +143,7 @@ fun SettingsScreen(
   onOpenHistory: () -> Unit,
   onOpenRecycleBin: () -> Unit,
   onReplayOnboarding: () -> Unit,
+  onScrolledChanged: (Boolean) -> Unit = {},
   showBackButton: Boolean = true,
   extraBottomPadding: Dp = 24.dp,
 ) {
@@ -154,6 +168,13 @@ fun SettingsScreen(
   var showHiddenTestSection by remember { mutableStateOf(false) }
 
   val soundPlayer = remember(context) { AlarmSoundPlayer(context) }
+  val scrollState = rememberScrollState()
+
+  LaunchedEffect(scrollState) {
+    snapshotFlow { scrollState.value > 12 }
+      .distinctUntilChanged()
+      .collect { scrolled -> onScrolledChanged(scrolled) }
+  }
 
   LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
     refreshTick++
@@ -193,7 +214,8 @@ fun SettingsScreen(
         modifier =
           Modifier.fillMaxSize()
             .widthIn(max = 680.dp)
-            .verticalScroll(rememberScrollState())
+            .verticalScroll(scrollState)
+            .animateContentSize(spring(dampingRatio = 0.88f, stiffness = Spring.StiffnessMediumLow))
             .padding(start = 20.dp, end = 20.dp, top = 14.dp, bottom = extraBottomPadding),
         verticalArrangement = Arrangement.spacedBy(22.dp),
       ) {
@@ -283,6 +305,204 @@ fun SettingsScreen(
           }
         }
 
+        // 1B. TYPOGRAPHY & DISPLAY SIZE (Live across entire app)
+        Column(
+          verticalArrangement = Arrangement.spacedBy(10.dp),
+          modifier = Modifier.testTag("typography_display_section"),
+        ) {
+          SettingsSectionLabel("${strings.fontStyleTitle} & ${strings.displaySizeTitle}")
+          GlassSurface(level = GlassLevel.CARD) {
+            Column(modifier = Modifier.fillMaxWidth()) {
+              // Font Family Picker + Live Preview
+              Column(
+                modifier = Modifier.fillMaxWidth().padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+              ) {
+                Row(
+                  verticalAlignment = Alignment.CenterVertically,
+                  horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                  Icon(
+                    imageVector = Icons.Outlined.TextFields,
+                    contentDescription = null,
+                    tint = palette.primaryAccent,
+                  )
+                  Column {
+                    Text(
+                      text = strings.fontStyleTitle,
+                      style = MaterialTheme.typography.bodyLarge,
+                      color = palette.textPrimary,
+                    )
+                    Text(
+                      text = strings.fontStyleSubtitle,
+                      style = MaterialTheme.typography.bodySmall,
+                      color = palette.textSecondary.copy(alpha = 0.75f),
+                    )
+                  }
+                }
+
+                // Live Preview Box showing English + Hindi Devanagari in active font
+                val activeFontFamily = rememberAppFontFamily(prefs.fontFamily)
+                Box(
+                  modifier =
+                    Modifier.fillMaxWidth()
+                      .clip(RoundedCornerShape(8.dp))
+                      .background(
+                        palette.cardGlassBase.copy(alpha = if (palette.isDark) 0.14f else 0.58f)
+                      )
+                      .border(1.dp, palette.glassBorderBottom, RoundedCornerShape(8.dp))
+                      .padding(horizontal = 14.dp, vertical = 12.dp)
+                      .testTag("font_live_preview_box"),
+                ) {
+                  Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(
+                      text = "${prefs.fontFamily.label} • ${prefs.displaySize.label}",
+                      style = MaterialTheme.typography.labelSmall.copy(fontFamily = activeFontFamily),
+                      color = palette.primaryAccent,
+                    )
+                    Text(
+                      text = strings.liveFontPreviewSample,
+                      style =
+                        MaterialTheme.typography.titleMedium.copy(
+                          fontFamily = activeFontFamily,
+                          fontWeight = FontWeight.SemiBold,
+                        ),
+                      color = palette.textPrimary,
+                    )
+                    Text(
+                      text = "14 Mar 2027 • Turns 28 • Birthday",
+                      style = MaterialTheme.typography.bodySmall.tabular().copy(fontFamily = activeFontFamily),
+                      color = palette.textSecondary,
+                    )
+                  }
+                }
+
+                FlowRow(
+                  horizontalArrangement = Arrangement.spacedBy(8.dp),
+                  verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                  AppFontFamily.entries.forEach { font ->
+                    val selected = prefs.fontFamily == font
+                    val chipFontFamily = rememberAppFontFamily(font)
+                    val chipFill by
+                      animateColorAsState(
+                        targetValue =
+                          if (selected) palette.primaryAccent.copy(alpha = 0.16f)
+                          else palette.cardGlassBase.copy(alpha = if (palette.isDark) 0.10f else 0.50f),
+                        animationSpec = tween(180),
+                        label = "font_chip_fill",
+                      )
+                    val chipBorder by
+                      animateColorAsState(
+                        targetValue = if (selected) palette.primaryAccent else palette.glassBorderBottom,
+                        animationSpec = tween(180),
+                        label = "font_chip_border",
+                      )
+                    val chipText by
+                      animateColorAsState(
+                        targetValue = if (selected) palette.primaryAccent else palette.textPrimary,
+                        animationSpec = tween(180),
+                        label = "font_chip_text",
+                      )
+                    Box(
+                      modifier =
+                        Modifier.clip(RoundedCornerShape(6.dp))
+                          .background(chipFill)
+                          .border(
+                            width = 1.dp,
+                            color = chipBorder,
+                            shape = RoundedCornerShape(6.dp),
+                          )
+                          .clickable { viewModel.setFontFamily(font) }
+                          .minimumInteractiveComponentSize()
+                          .padding(horizontal = 13.dp, vertical = 8.dp)
+                          .testTag("font_family_${font.name.lowercase()}"),
+                      contentAlignment = Alignment.Center,
+                    ) {
+                      Text(
+                        text = font.label,
+                        style =
+                          MaterialTheme.typography.labelMedium.copy(
+                            fontFamily = chipFontFamily,
+                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                          ),
+                        color = chipText,
+                      )
+                    }
+                  }
+                }
+              }
+
+              GlassDivider()
+
+              // Display Size Picker (Small / Medium / Large / Extra Large)
+              Column(
+                modifier = Modifier.fillMaxWidth().padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+              ) {
+                Column {
+                  Text(
+                    text = strings.displaySizeTitle,
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = palette.textPrimary,
+                  )
+                  Text(
+                    text = strings.displaySizeSubtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = palette.textSecondary.copy(alpha = 0.75f),
+                  )
+                }
+
+                Row(
+                  modifier =
+                    Modifier.fillMaxWidth()
+                      .clip(RoundedCornerShape(8.dp))
+                      .background(palette.cardGlassBase.copy(alpha = if (palette.isDark) 0.14f else 0.55f))
+                      .border(1.dp, palette.glassBorderBottom, RoundedCornerShape(8.dp))
+                      .padding(4.dp),
+                  horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                  AppDisplaySize.entries.forEach { sizeOption ->
+                    val selected = prefs.displaySize == sizeOption
+                    val segBg by
+                      animateColorAsState(
+                        targetValue = if (selected) palette.primaryAccent else Color.Transparent,
+                        animationSpec = tween(180),
+                        label = "display_seg_bg",
+                      )
+                    val segFg by
+                      animateColorAsState(
+                        targetValue = if (selected) palette.onPrimaryAccent else palette.textPrimary,
+                        animationSpec = tween(180),
+                        label = "display_seg_fg",
+                      )
+                    Box(
+                      modifier =
+                        Modifier.weight(1f)
+                          .clip(RoundedCornerShape(6.dp))
+                          .background(segBg)
+                          .clickable { viewModel.setDisplaySize(sizeOption) }
+                          .minimumInteractiveComponentSize()
+                          .padding(horizontal = 4.dp, vertical = 8.dp)
+                          .testTag("display_size_${sizeOption.name.lowercase()}"),
+                      contentAlignment = Alignment.Center,
+                    ) {
+                      Text(
+                        text = sizeOption.label,
+                        style = MaterialTheme.typography.labelMedium.copy(
+                          fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                        ),
+                        color = segFg,
+                        textAlign = TextAlign.Center,
+                      )
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+
         // 2. REMINDERS DEFAULTS
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
           SettingsSectionLabel("Defaults for New Reminders")
@@ -343,8 +563,9 @@ fun SettingsScreen(
                 Row(
                   modifier =
                     Modifier.fillMaxWidth()
-                      .clip(CircleShape)
+                      .clip(RoundedCornerShape(8.dp))
                       .background(palette.cardGlassBase.copy(alpha = if (palette.isDark) 0.14f else 0.55f))
+                      .border(1.dp, palette.glassBorderBottom, RoundedCornerShape(8.dp))
                       .padding(4.dp),
                   horizontalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
@@ -354,11 +575,23 @@ fun SettingsScreen(
                   ).forEach { (meta, icon) ->
                     val (ch, label, tag) = meta
                     val selected = prefs.defaultDeliveryChannel == ch
+                    val segBg by
+                      animateColorAsState(
+                        targetValue = if (selected) palette.primaryAccent else Color.Transparent,
+                        animationSpec = tween(180),
+                        label = "channel_seg_bg",
+                      )
+                    val segFg by
+                      animateColorAsState(
+                        targetValue = if (selected) palette.onPrimaryAccent else palette.textPrimary,
+                        animationSpec = tween(180),
+                        label = "channel_seg_fg",
+                      )
                     Row(
                       modifier =
                         Modifier.weight(1f)
-                          .clip(CircleShape)
-                          .background(if (selected) palette.primaryAccent else Color.Transparent)
+                          .clip(RoundedCornerShape(6.dp))
+                          .background(segBg)
                           .clickable { viewModel.setDefaultDeliveryChannel(ch) }
                           .minimumInteractiveComponentSize()
                           .padding(horizontal = 10.dp, vertical = 8.dp)
@@ -376,7 +609,7 @@ fun SettingsScreen(
                       Text(
                         text = label,
                         style = MaterialTheme.typography.labelLarge,
-                        color = if (selected) palette.onPrimaryAccent else palette.textPrimary,
+                        color = segFg,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                       )
@@ -640,18 +873,31 @@ fun SettingsScreen(
                 Row(
                   modifier =
                     Modifier.fillMaxWidth()
-                      .clip(CircleShape)
+                      .clip(RoundedCornerShape(8.dp))
                       .background(palette.cardGlassBase.copy(alpha = if (palette.isDark) 0.14f else 0.55f))
+                      .border(1.dp, palette.glassBorderBottom, RoundedCornerShape(8.dp))
                       .padding(4.dp),
                   horizontalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
                   AppLanguage.entries.forEach { language ->
                     val selected = prefs.appLanguage == language
+                    val segBg by
+                      animateColorAsState(
+                        targetValue = if (selected) palette.primaryAccent else Color.Transparent,
+                        animationSpec = tween(180),
+                        label = "lang_seg_bg",
+                      )
+                    val segFg by
+                      animateColorAsState(
+                        targetValue = if (selected) palette.onPrimaryAccent else palette.textPrimary,
+                        animationSpec = tween(180),
+                        label = "lang_seg_fg",
+                      )
                     Box(
                       modifier =
                         Modifier.weight(1f)
-                          .clip(CircleShape)
-                          .background(if (selected) palette.primaryAccent else Color.Transparent)
+                          .clip(RoundedCornerShape(6.dp))
+                          .background(segBg)
                           .clickable { viewModel.setAppLanguage(language) }
                           .minimumInteractiveComponentSize()
                           .padding(vertical = 8.dp)
@@ -661,7 +907,7 @@ fun SettingsScreen(
                       Text(
                         text = language.nativeLabel,
                         style = MaterialTheme.typography.labelLarge,
-                        color = if (selected) palette.onPrimaryAccent else palette.textPrimary,
+                        color = segFg,
                       )
                     }
                   }
@@ -994,7 +1240,7 @@ fun SettingsScreen(
         showSoundPicker = false
       },
     ) {
-      GlassSurface(level = GlassLevel.DIALOG, shape = RoundedCornerShape(28.dp)) {
+      GlassSurface(level = GlassLevel.DIALOG, shape = RoundedCornerShape(12.dp)) {
         Column(
           modifier = Modifier.fillMaxWidth().padding(20.dp),
           verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -1010,7 +1256,7 @@ fun SettingsScreen(
               Row(
                 modifier =
                   Modifier.fillMaxWidth()
-                    .clip(RoundedCornerShape(14.dp))
+                    .clip(RoundedCornerShape(8.dp))
                     .clickable {
                       viewModel.setAlarmSound(option)
                       soundPlayer.preview(option, prefs.vibrationPattern, scope)
@@ -1064,7 +1310,7 @@ fun SettingsScreen(
     var pinError by remember { mutableStateOf<String?>(null) }
 
     Dialog(onDismissRequest = { showPinDialog = false }) {
-      GlassSurface(level = GlassLevel.DIALOG, shape = RoundedCornerShape(28.dp)) {
+      GlassSurface(level = GlassLevel.DIALOG, shape = RoundedCornerShape(12.dp)) {
         Column(
           modifier = Modifier.fillMaxWidth().padding(20.dp),
           verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -1165,12 +1411,19 @@ private fun ThemeMiniPreviewCard(
   val palette = LocalRemindlyPalette.current
   val previewPalette = remember(mode, systemDark) { visualPaletteFor(mode, systemDark) }
 
+  val borderColor by
+    animateColorAsState(
+      targetValue = if (selected) palette.primaryAccent else palette.glassBorderBottom,
+      animationSpec = tween(180),
+      label = "theme_preview_border",
+    )
+
   Column(
     horizontalAlignment = Alignment.CenterHorizontally,
     verticalArrangement = Arrangement.spacedBy(8.dp),
     modifier =
       Modifier.width(120.dp)
-        .clip(RoundedCornerShape(22.dp))
+        .clip(RoundedCornerShape(10.dp))
         .clickable(onClick = onClick)
         .padding(2.dp)
         .testTag("theme_mode_${mode.name.lowercase()}"),
@@ -1179,12 +1432,12 @@ private fun ThemeMiniPreviewCard(
       modifier =
         Modifier.fillMaxWidth()
           .height(104.dp)
-          .clip(RoundedCornerShape(20.dp))
+          .clip(RoundedCornerShape(8.dp))
           .background(previewPalette.background)
           .border(
             width = if (selected) 2.dp else 1.dp,
-            color = if (selected) palette.primaryAccent else palette.glassBorderTop,
-            shape = RoundedCornerShape(20.dp),
+            color = borderColor,
+            shape = RoundedCornerShape(8.dp),
           ),
     ) {
       Canvas(modifier = Modifier.fillMaxSize()) {
@@ -1214,7 +1467,7 @@ private fun ThemeMiniPreviewCard(
         modifier = Modifier.fillMaxSize().padding(10.dp),
         verticalArrangement = Arrangement.SpaceBetween,
       ) {
-        // Mini glass bar + pill
+        // Mini header bar + accent square
         Row(
           modifier = Modifier.fillMaxWidth(),
           horizontalArrangement = Arrangement.SpaceBetween,
@@ -1224,27 +1477,27 @@ private fun ThemeMiniPreviewCard(
             modifier =
               Modifier.width(42.dp)
                 .height(8.dp)
-                .clip(CircleShape)
+                .clip(RoundedCornerShape(3.dp))
                 .background(previewPalette.textPrimary.copy(alpha = 0.75f)),
           )
           Box(
             modifier =
-              Modifier.size(16.dp)
-                .clip(CircleShape)
+              Modifier.size(14.dp)
+                .clip(RoundedCornerShape(4.dp))
                 .background(previewPalette.primaryAccent),
           )
         }
 
-        // Miniature frosted card
+        // Miniature shadcn card
         Box(
           modifier =
             Modifier.fillMaxWidth()
               .height(48.dp)
-              .clip(RoundedCornerShape(12.dp))
+              .clip(RoundedCornerShape(6.dp))
               .background(
                 previewPalette.cardGlassBase.copy(alpha = if (previewPalette.isDark) 0.20f else 0.78f)
               )
-              .border(1.dp, previewPalette.glassBorderTop, RoundedCornerShape(12.dp))
+              .border(1.dp, previewPalette.glassBorderBottom, RoundedCornerShape(6.dp))
               .padding(horizontal = 8.dp, vertical = 7.dp),
         ) {
           Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
@@ -1252,14 +1505,14 @@ private fun ThemeMiniPreviewCard(
               modifier =
                 Modifier.fillMaxWidth(0.75f)
                   .height(7.dp)
-                  .clip(CircleShape)
+                  .clip(RoundedCornerShape(3.dp))
                   .background(previewPalette.textPrimary.copy(alpha = 0.85f)),
             )
             Box(
               modifier =
                 Modifier.fillMaxWidth(0.45f)
                   .height(5.dp)
-                  .clip(CircleShape)
+                  .clip(RoundedCornerShape(3.dp))
                   .background(previewPalette.primaryAccent.copy(alpha = 0.85f)),
             )
           }
@@ -1330,8 +1583,8 @@ private fun SettingsNavigationRow(
     if (badgeCount != null) {
       Box(
         modifier =
-          Modifier.clip(CircleShape)
-            .background(palette.primaryAccent.copy(alpha = 0.16f))
+          Modifier.clip(RoundedCornerShape(6.dp))
+            .background(palette.primaryAccent.copy(alpha = 0.14f))
             .padding(horizontal = 8.dp, vertical = 3.dp),
       ) {
         Text(
@@ -1357,28 +1610,45 @@ private fun GlassChoiceChip(
   modifier: Modifier = Modifier,
 ) {
   val palette = LocalRemindlyPalette.current
+  val chipFill by
+    animateColorAsState(
+      targetValue =
+        if (selected) palette.primaryAccent.copy(alpha = 0.16f)
+        else palette.cardGlassBase.copy(alpha = if (palette.isDark) 0.10f else 0.50f),
+      animationSpec = tween(180),
+      label = "choice_chip_fill",
+    )
+  val chipBorder by
+    animateColorAsState(
+      targetValue = if (selected) palette.primaryAccent else palette.glassBorderBottom,
+      animationSpec = tween(180),
+      label = "choice_chip_border",
+    )
+  val chipText by
+    animateColorAsState(
+      targetValue = if (selected) palette.primaryAccent else palette.textPrimary,
+      animationSpec = tween(180),
+      label = "choice_chip_text",
+    )
   Box(
     modifier =
       modifier
-        .clip(CircleShape)
-        .background(
-          if (selected) palette.primaryAccent.copy(alpha = 0.18f)
-          else palette.cardGlassBase.copy(alpha = if (palette.isDark) 0.10f else 0.50f)
-        )
+        .clip(RoundedCornerShape(6.dp))
+        .background(chipFill)
         .border(
           1.dp,
-          if (selected) palette.primaryAccent else palette.glassBorderTop,
-          CircleShape,
+          chipBorder,
+          RoundedCornerShape(6.dp),
         )
         .clickable(onClick = onClick)
         .minimumInteractiveComponentSize()
-        .padding(horizontal = 14.dp, vertical = 8.dp),
+        .padding(horizontal = 13.dp, vertical = 8.dp),
     contentAlignment = Alignment.Center,
   ) {
     Text(
       text = label,
       style = MaterialTheme.typography.labelMedium,
-      color = if (selected) palette.primaryAccent else palette.textPrimary,
+      color = chipText,
     )
   }
 }
@@ -1418,7 +1688,7 @@ private fun GlassPinInputBox(
   modifier: Modifier = Modifier,
 ) {
   val palette = LocalRemindlyPalette.current
-  GlassSurface(level = GlassLevel.CARD, shape = RoundedCornerShape(16.dp)) {
+  GlassSurface(level = GlassLevel.CARD, shape = RoundedCornerShape(8.dp)) {
     Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp)) {
       Text(
         text = label,

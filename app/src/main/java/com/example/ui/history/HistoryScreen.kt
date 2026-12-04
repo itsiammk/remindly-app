@@ -140,7 +140,7 @@ fun HistoryScreen(
               val selected = uiState.filter == filter
               GlassSurface(
                 level = if (selected) GlassLevel.BAR else GlassLevel.CARD,
-                shape = CircleShape,
+                shape = RoundedCornerShape(6.dp),
                 tintOverlay = if (selected) palette.primaryAccent else null,
                 accentBorder = if (selected) palette.primaryAccent.copy(alpha = 0.55f) else null,
                 onClick = { viewModel.setFilter(filter) },
@@ -165,7 +165,7 @@ fun HistoryScreen(
           ) {
             GlassSurface(
               level = GlassLevel.CARD,
-              shape = CircleShape,
+              shape = RoundedCornerShape(12.dp),
               tintOverlay = palette.primaryAccent,
               modifier = Modifier.size(84.dp),
             ) {
@@ -210,7 +210,7 @@ fun HistoryScreen(
 
   if (showClearConfirm) {
     Dialog(onDismissRequest = { showClearConfirm = false }) {
-      GlassSurface(level = GlassLevel.DIALOG, shape = RoundedCornerShape(28.dp)) {
+      GlassSurface(level = GlassLevel.DIALOG, shape = RoundedCornerShape(12.dp)) {
         Column(
           modifier = Modifier.fillMaxWidth().padding(22.dp),
           verticalArrangement = Arrangement.spacedBy(14.dp),
@@ -294,9 +294,9 @@ private fun HistoryRowCard(entry: ReminderHistoryEntry) {
       Box(
         modifier =
           Modifier.size(42.dp)
-            .clip(CircleShape)
+            .clip(RoundedCornerShape(8.dp))
             .background(catStyle.containerColor)
-            .border(1.dp, catStyle.contentColor.copy(alpha = 0.20f), CircleShape),
+            .border(1.dp, catStyle.contentColor.copy(alpha = 0.20f), RoundedCornerShape(8.dp)),
         contentAlignment = Alignment.Center,
       ) {
         Icon(
@@ -335,9 +335,9 @@ private fun HistoryRowCard(entry: ReminderHistoryEntry) {
 
       Box(
         modifier =
-          Modifier.clip(CircleShape)
+          Modifier.clip(RoundedCornerShape(6.dp))
             .background(badgeBg)
-            .border(1.dp, badgeFg.copy(alpha = 0.25f), CircleShape)
+            .border(1.dp, badgeFg.copy(alpha = 0.25f), RoundedCornerShape(6.dp))
             .padding(horizontal = 10.dp, vertical = 5.dp),
       ) {
         Row(

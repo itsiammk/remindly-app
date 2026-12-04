@@ -109,6 +109,64 @@ class ReminderRepository(
     return savedId
   }
 
+  suspend fun saveBulkReminders(
+    reminders: List<Reminder>,
+    nowMillis: Long = System.currentTimeMillis(),
+  ): List<Long> {
+    val validReminders = reminders.filter { it.title.isNotBlank() }
+    if (validReminders.isEmpty()) return emptyList()
+
+    val prefs = preferencesRepository.currentPreferences()
+    val savedIds = mutableListOf<Long>()
+
+    for (reminder in validReminders) {
+      val nextOccurrenceMillis =
+        RecurrenceCalculator.computeInitialOccurrenceEpochMillis(
+          reminder = reminder,
+          defaultHour = prefs.defaultHour,
+          defaultMinute = prefs.defaultMinute,
+          nowMillis = nowMillis,
+        )
+      val offsets =
+        reminder.offsets.ifEmpty {
+          ReminderOffset.defaultOffsets(
+            channel = prefs.defaultDeliveryChannel,
+            includeAtTime = reminder.hasExplicitTime && prefs.defaultIncludeAtTimeForTimed,
+            include1DayBefore = prefs.defaultInclude1DayBefore,
+            include4HoursBefore = prefs.defaultInclude4HoursBefore,
+            include5MinutesBefore = prefs.defaultInclude5MinutesBefore,
+            includeFallback8Am = prefs.defaultIncludeFallback8Am,
+          )
+        }
+      val prepared =
+        reminder.copy(
+          title = reminder.title.trim(),
+          note = reminder.note.trim(),
+          isCompleted = false,
+          lastCompletedOccurrenceEpochMillis = null,
+          activeOverrideOriginalEpochMillis = null,
+          lastFiredOffsetForOccurrenceMillis = null,
+          nextOccurrenceEpochMillis = nextOccurrenceMillis,
+          createdAtMillis = nowMillis,
+          updatedAtMillis = nowMillis,
+          offsets = offsets,
+        )
+      val savedId =
+        reminderDao.upsertReminderWithOffsets(
+          reminder = prepared.toEntity(),
+          offsets = offsets.map { it.toEntity(0L) },
+        )
+      savedIds.add(savedId)
+      val saved = reminderDao.getReminderById(savedId)?.toDomain()
+      if (saved != null && saved.isActive) {
+        scheduler.scheduleReminder(saved, prefs.defaultHour, prefs.defaultMinute, nowMillis)
+      }
+    }
+
+    onRemindersChanged()
+    return savedIds
+  }
+
   suspend fun markReminderDone(
     reminderId: Long,
     nowMillis: Long = System.currentTimeMillis(),
@@ -540,5 +598,56 @@ class ReminderRepository(
         }
       }
     onRemindersChanged()
+  }
+
+  /**
+   * Automatically rolls recurring yearly reminders (and date-only recurring reminders)
+   * forward to their next upcoming occurrence once their IST calendar date has passed.
+   * Returns the count of rolled-over reminders.
+   */
+  suspend fun rolloverPassedRecurringReminders(
+    nowMillis: Long = System.currentTimeMillis(),
+  ): Int {
+    val prefs = preferencesRepository.currentPreferences()
+    val todayIst = IstDate.today(nowMillis)
+    val startOfTodayMinusOne = todayIst.toEpochMillis(0, 0) - 1L
+    val reminders = reminderDao.getAllActiveRemindersOnce().map { it.toDomain() }
+
+    var rolledCount = 0
+    for (reminder in reminders) {
+      if (!reminder.isActive || reminder.isCompleted || reminder.isDeleted) continue
+      if (reminder.repeatRule == RepeatRuleType.NONE) continue
+
+      val occDate = IstDate.fromEpochMillis(reminder.nextOccurrenceEpochMillis)
+      val shouldAutoRoll =
+        (reminder.repeatRule == RepeatRuleType.YEARLY || !reminder.hasExplicitTime) &&
+          occDate < todayIst
+      if (!shouldAutoRoll) continue
+
+      val nextOccurrence =
+        RecurrenceCalculator.computeNextOccurrenceEpochMillis(
+          reminder = reminder,
+          defaultHour = prefs.defaultHour,
+          defaultMinute = prefs.defaultMinute,
+          afterEpochMillis = startOfTodayMinusOne,
+        )
+      if (nextOccurrence > reminder.nextOccurrenceEpochMillis) {
+        val updated =
+          reminder.copy(
+            activeOverrideOriginalEpochMillis = null,
+            lastFiredOffsetForOccurrenceMillis = null,
+            nextOccurrenceEpochMillis = nextOccurrence,
+            updatedAtMillis = nowMillis,
+          )
+        reminderDao.updateReminder(updated.toEntity())
+        scheduler.scheduleReminder(updated, prefs.defaultHour, prefs.defaultMinute, nowMillis)
+        rolledCount++
+      }
+    }
+
+    if (rolledCount > 0) {
+      onRemindersChanged()
+    }
+    return rolledCount
   }
 }

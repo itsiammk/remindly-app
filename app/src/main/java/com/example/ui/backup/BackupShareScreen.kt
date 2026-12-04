@@ -5,6 +5,8 @@ import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -187,7 +189,7 @@ fun BackupShareScreen(
         // Frosted Glass Top Selection / Navigation Bar
         GlassSurface(
           level = GlassLevel.BAR,
-          shape = RoundedCornerShape(24.dp),
+          shape = RoundedCornerShape(10.dp),
           modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 10.dp),
         ) {
           Row(
@@ -254,7 +256,7 @@ fun BackupShareScreen(
           // Segmented Glass Pill Switcher: Export vs Import
           GlassSurface(
             level = GlassLevel.CARD,
-            shape = CircleShape,
+            shape = RoundedCornerShape(8.dp),
           ) {
             Row(
               modifier = Modifier.fillMaxWidth().padding(4.dp),
@@ -266,11 +268,23 @@ fun BackupShareScreen(
               ).forEach { (meta, icon) ->
                 val (tab, label, tag) = meta
                 val selected = state.activeTab == tab
+                val tabBg by
+                  animateColorAsState(
+                    targetValue = if (selected) palette.primaryAccent else Color.Transparent,
+                    animationSpec = tween(180),
+                    label = "backup_tab_bg",
+                  )
+                val tabFg by
+                  animateColorAsState(
+                    targetValue = if (selected) palette.onPrimaryAccent else palette.textPrimary,
+                    animationSpec = tween(180),
+                    label = "backup_tab_fg",
+                  )
                 Row(
                   modifier =
                     Modifier.weight(1f)
-                      .clip(CircleShape)
-                      .background(if (selected) palette.primaryAccent else Color.Transparent)
+                      .clip(RoundedCornerShape(6.dp))
+                      .background(tabBg)
                       .clickable { viewModel.selectTab(tab) }
                       .minimumInteractiveComponentSize()
                       .padding(horizontal = 12.dp, vertical = 10.dp)
@@ -288,7 +302,7 @@ fun BackupShareScreen(
                   Text(
                     text = label,
                     style = MaterialTheme.typography.labelLarge,
-                    color = if (selected) palette.onPrimaryAccent else palette.textPrimary,
+                    color = tabFg,
                   )
                 }
               }
@@ -367,7 +381,7 @@ fun BackupShareScreen(
         ) {
           GlassSurface(
             level = GlassLevel.BAR,
-            shape = CircleShape,
+            shape = RoundedCornerShape(10.dp),
             modifier = Modifier.widthIn(max = 520.dp).fillMaxWidth(),
           ) {
             Row(
@@ -406,7 +420,7 @@ fun BackupShareScreen(
 
   if (state.pendingEnvelope != null) {
     Dialog(onDismissRequest = viewModel::dismissEncryptedPrompt) {
-      GlassSurface(level = GlassLevel.DIALOG, shape = RoundedCornerShape(28.dp)) {
+      GlassSurface(level = GlassLevel.DIALOG, shape = RoundedCornerShape(12.dp)) {
         Column(
           modifier = Modifier.fillMaxWidth().padding(20.dp),
           verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -421,7 +435,7 @@ fun BackupShareScreen(
             style = MaterialTheme.typography.bodyMedium,
             color = palette.textSecondary,
           )
-          GlassSurface(level = GlassLevel.CARD, shape = RoundedCornerShape(16.dp)) {
+          GlassSurface(level = GlassLevel.CARD, shape = RoundedCornerShape(8.dp)) {
             Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp)) {
               Text(
                 text = "BACKUP PASSWORD",
@@ -591,7 +605,7 @@ private fun ExportSection(
 
         AnimatedVisibility(visible = state.usePassword) {
           Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            GlassSurface(level = GlassLevel.BAR, shape = RoundedCornerShape(16.dp)) {
+            GlassSurface(level = GlassLevel.BAR, shape = RoundedCornerShape(8.dp)) {
               Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp)) {
                 Text(
                   text = "PASSWORD (MIN 4 CHARACTERS)",
@@ -747,7 +761,7 @@ private fun ImportSection(
             Row(
               modifier =
                 Modifier.fillMaxWidth()
-                  .clip(RoundedCornerShape(14.dp))
+                  .clip(RoundedCornerShape(8.dp))
                   .clickable { onToggleImportItem(index) }
                   .padding(vertical = 6.dp, horizontal = 4.dp),
               verticalAlignment = Alignment.CenterVertically,
@@ -771,7 +785,7 @@ private fun ImportSection(
               if (item.isDuplicate) {
                 Box(
                   modifier =
-                    Modifier.clip(CircleShape)
+                    Modifier.clip(RoundedCornerShape(6.dp))
                       .background(palette.cardGlassBase.copy(alpha = if (palette.isDark) 0.14f else 0.55f))
                       .padding(horizontal = 8.dp, vertical = 3.dp),
                 ) {
@@ -806,7 +820,7 @@ private fun ImportSection(
               Row(
                 modifier =
                   Modifier.fillMaxWidth()
-                    .clip(RoundedCornerShape(14.dp))
+                    .clip(RoundedCornerShape(8.dp))
                     .clickable { onSelectDuplicatePolicy(policy) }
                     .minimumInteractiveComponentSize()
                     .padding(vertical = 4.dp, horizontal = 4.dp)

@@ -81,6 +81,7 @@ class RemindlyGlanceWidget : GlanceAppWidget() {
         val app = context.applicationContext as RemindlyApplication
         val prefs = app.container.preferencesRepository.currentPreferences()
         val now = System.currentTimeMillis()
+        app.container.reminderRepository.rolloverPassedRecurringReminders(now)
         val items =
           app.container.reminderRepository
             .getAllActiveRemindersOnce()
@@ -130,9 +131,8 @@ private fun WidgetContent(
   val size = LocalSize.current
   val maxRows =
     when {
-      size.height >= 200.dp -> 3
-      size.height >= 135.dp -> 2
-      else -> 1
+      size.height >= 135.dp -> 3
+      else -> 2
     }
   val visibleReminders = reminders.take(maxRows)
 
@@ -279,13 +279,26 @@ private fun WidgetReminderRow(
   strings: RemindlyStrings,
   nowMillis: Long,
 ) {
-  val isMissed = RecurrenceCalculator.classifyBucket(reminder, nowMillis) == ReminderBucket.MISSED
-  val countdown =
-    if (isMissed) strings.missedBadge
-    else RecurrenceCalculator.countdownLabel(reminder.nextOccurrenceEpochMillis, nowMillis)
+  val bucket = RecurrenceCalculator.classifyBucket(reminder, nowMillis)
+  val isMissed = bucket == ReminderBucket.MISSED
+  val isToday = bucket == ReminderBucket.TODAY
+  val occDate = IstDate.fromEpochMillis(reminder.nextOccurrenceEpochMillis)
+  val milestone = RecurrenceCalculator.milestoneLabel(reminder)
+  val daysLabel = RecurrenceCalculator.daysLeftLabel(reminder, nowMillis)
+  val statusText =
+    when {
+      isMissed -> strings.missedBadge
+      isToday && milestone != null -> "Today • $milestone"
+      isToday -> "Today"
+      milestone != null -> "${occDate.formatDayMonth()} • $daysLabel • $milestone"
+      else -> "${occDate.formatDayMonth()} • $daysLabel"
+    }
   val dotColor =
-    if (isMissed) palette.dangerColor
-    else palette.categoryTints[reminder.category]?.second ?: palette.primaryAccent
+    when {
+      isMissed -> palette.dangerColor
+      isToday -> palette.primaryAccent
+      else -> palette.categoryTints[reminder.category]?.second ?: palette.primaryAccent
+    }
 
   val editIntent =
     Intent(context, MainActivity::class.java).apply {
@@ -298,11 +311,15 @@ private fun WidgetReminderRow(
       GlanceModifier.fillMaxWidth()
         .background(
           ColorProvider(
-            if (isMissed) palette.dangerColor.copy(alpha = 0.16f) else rowBg
+            when {
+              isMissed -> palette.dangerColor.copy(alpha = 0.16f)
+              isToday -> palette.primaryAccent.copy(alpha = 0.16f)
+              else -> rowBg
+            }
           )
         )
         .cornerRadius(16.dp)
-        .padding(horizontal = 10.dp, vertical = 8.dp),
+        .padding(horizontal = 10.dp, vertical = 7.dp),
     verticalAlignment = Alignment.CenterVertically,
   ) {
     Row(
@@ -317,28 +334,28 @@ private fun WidgetReminderRow(
             .cornerRadius(4.dp),
       ) {}
       Spacer(modifier = GlanceModifier.width(8.dp))
-      Text(
-        text = reminder.title,
-        style =
-          TextStyle(
-            color = ColorProvider(palette.textPrimary),
-            fontSize = 13.sp,
-            fontWeight = FontWeight.Medium,
-          ),
-        maxLines = 1,
-        modifier = GlanceModifier.defaultWeight(),
-      )
-      Spacer(modifier = GlanceModifier.width(6.dp))
-      Text(
-        text = countdown,
-        style =
-          TextStyle(
-            color = ColorProvider(if (isMissed) palette.dangerColor else palette.primaryAccent),
-            fontSize = 11.sp,
-            fontWeight = FontWeight.Bold,
-          ),
-        maxLines = 1,
-      )
+      Column(modifier = GlanceModifier.defaultWeight()) {
+        Text(
+          text = reminder.title,
+          style =
+            TextStyle(
+              color = ColorProvider(palette.textPrimary),
+              fontSize = 13.sp,
+              fontWeight = FontWeight.Medium,
+            ),
+          maxLines = 1,
+        )
+        Text(
+          text = statusText,
+          style =
+            TextStyle(
+              color = ColorProvider(if (isMissed) palette.dangerColor else palette.primaryAccent),
+              fontSize = 11.sp,
+              fontWeight = if (isToday) FontWeight.Bold else FontWeight.Medium,
+            ),
+          maxLines = 1,
+        )
+      }
     }
 
     Spacer(modifier = GlanceModifier.width(8.dp))

@@ -33,6 +33,7 @@ class BootAndTimeReceiver : BroadcastReceiver() {
         val prefs = app.container.preferencesRepository.currentPreferences()
         NotificationChannels.ensureChannels(appContext, prefs.alarmBypassDnd)
 
+        app.container.reminderRepository.rolloverPassedRecurringReminders()
         val activeReminders = app.container.reminderRepository.getAllActiveRemindersOnce()
         val missed =
           app.container.scheduler.rescheduleAll(

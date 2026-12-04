@@ -3,8 +3,10 @@ package com.example.ui.navigation
 import android.net.Uri
 import android.os.Build
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -12,6 +14,7 @@ import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
@@ -39,6 +42,7 @@ import com.example.domain.model.UserPreferences
 import com.example.ui.backup.BackupShareScreen
 import com.example.ui.backup.BackupShareViewModel
 import com.example.ui.calendar.CalendarScreen
+import com.example.ui.editor.BulkReminderViewModel
 import com.example.ui.editor.ReminderEditorScreen
 import com.example.ui.editor.ReminderEditorSheetOverlay
 import com.example.ui.editor.ReminderEditorViewModel
@@ -77,6 +81,7 @@ object RemindlyRoutes {
 
 private data class EditorSheetRequest(
   val reminderId: Long?,
+  val initialBulkMode: Boolean = false,
   val nonce: Int,
 )
 
@@ -107,9 +112,14 @@ fun RemindlyNavHost(
       if (initialOnboardingCompleted) RemindlyRoutes.HOME else RemindlyRoutes.ONBOARDING
     }
 
-  fun openEditorSheet(reminderId: Long?) {
+  fun openEditorSheet(reminderId: Long?, initialBulkMode: Boolean = false) {
     editorNonce++
-    editorSheetRequest = EditorSheetRequest(reminderId = reminderId, nonce = editorNonce)
+    editorSheetRequest =
+      EditorSheetRequest(
+        reminderId = reminderId,
+        initialBulkMode = initialBulkMode && reminderId == null,
+        nonce = editorNonce,
+      )
   }
 
   LaunchedEffect(incomingBackupUri, openBackupRequested, openNewReminderRequested, editReminderIdRequested) {
@@ -221,7 +231,15 @@ fun RemindlyNavHost(
           initialValue = UserPreferences()
         )
 
-      var bottomBarMinimized by remember { mutableStateOf(false) }
+      var homeScrolled by remember { mutableStateOf(false) }
+      var calendarScrolled by remember { mutableStateOf(false) }
+      var settingsScrolled by remember { mutableStateOf(false) }
+      val isNavbarScrolled =
+        when (selectedMainTab) {
+          MainNavTab.HOME -> homeScrolled
+          MainNavTab.CALENDAR -> calendarScrolled
+          MainNavTab.SETTINGS -> settingsScrolled
+        }
       val perf = LocalVisualPerformance.current
       val isSheetOpen = editorSheetRequest != null
 
@@ -238,23 +256,36 @@ fun RemindlyNavHost(
 
       Box(modifier = Modifier.fillMaxSize()) {
         Box(modifier = backdropBlurModifier) {
-          Crossfade(
+          AnimatedContent(
             targetState = selectedMainTab,
-            animationSpec = tween(if (perf.reducedMotion) 0 else 220),
-            label = "main_tab_crossfade",
+            transitionSpec = {
+              if (perf.reducedMotion) {
+                fadeIn(tween(0)) togetherWith fadeOut(tween(0))
+              } else {
+                val forward = targetState.ordinal >= initialState.ordinal
+                (fadeIn(tween(220)) +
+                  slideInHorizontally(
+                    spring(dampingRatio = 0.88f, stiffness = Spring.StiffnessMedium)
+                  ) { if (forward) it / 16 else -it / 16 }) togetherWith
+                  (fadeOut(tween(150)) +
+                    slideOutHorizontally(tween(160)) { if (forward) -it / 16 else it / 16 })
+              }
+            },
+            label = "main_tab_anim",
           ) { tab ->
             when (tab) {
               MainNavTab.HOME -> {
                 HomeScreen(
                   viewModel = homeViewModel,
-                  onAddReminder = { openEditorSheet(null) },
+                  onAddReminder = { openEditorSheet(null, initialBulkMode = false) },
+                  onBulkAddReminder = { openEditorSheet(null, initialBulkMode = true) },
                   onEditReminder = { id -> openEditorSheet(id) },
                   onOpenSettings = { selectedMainTab = MainNavTab.SETTINGS },
                   onOpenReliabilityCheck = {
                     navController.navigate(RemindlyRoutes.reliability(fromOnboarding = false))
                   },
-                  onScrollMinimizedChanged = { minimized -> bottomBarMinimized = minimized },
-                  showTopSettingsButton = true,
+                  onScrolledChanged = { scrolled -> homeScrolled = scrolled },
+                  showTopSettingsButton = false,
                   pendingDeletedReminder = pendingDeletedFromEditor,
                   onPendingDeletedConsumed = { pendingDeletedFromEditor = null },
                 )
@@ -270,6 +301,7 @@ fun RemindlyNavHost(
                   onMarkDone = { rem -> homeViewModel.markDone(rem) },
                   onTogglePause = { rem -> homeViewModel.togglePause(rem) },
                   onDelete = { rem -> homeViewModel.deleteReminder(rem) },
+                  onScrolledChanged = { scrolled -> calendarScrolled = scrolled },
                 )
               }
 
@@ -292,6 +324,7 @@ fun RemindlyNavHost(
                   onReplayOnboarding = {
                     navController.navigate(RemindlyRoutes.ONBOARDING)
                   },
+                  onScrolledChanged = { scrolled -> settingsScrolled = scrolled },
                   showBackButton = false,
                   extraBottomPadding = 112.dp,
                 )
@@ -302,11 +335,10 @@ fun RemindlyNavHost(
           FloatingGlassBottomBar(
             selectedTab = selectedMainTab,
             onSelectTab = { nextTab ->
-              bottomBarMinimized = false
               selectedMainTab = nextTab
             },
             onAddClick = { openEditorSheet(null) },
-            isMinimized = bottomBarMinimized && selectedMainTab == MainNavTab.HOME,
+            isScrolledDark = isNavbarScrolled,
             modifier = Modifier.align(Alignment.BottomCenter),
           )
         }
@@ -316,11 +348,15 @@ fun RemindlyNavHost(
         AnimatedVisibility(
           visible = activeRequest != null,
           enter =
-            fadeIn(tween(220)) +
-              slideInVertically(animationSpec = tween(260)) { fullHeight -> fullHeight / 3 },
+            fadeIn(tween(200)) +
+              slideInVertically(
+                animationSpec =
+                  if (perf.reducedMotion) tween(0)
+                  else spring(dampingRatio = 0.86f, stiffness = Spring.StiffnessMediumLow)
+              ) { fullHeight -> fullHeight / 2 },
           exit =
-            fadeOut(tween(180)) +
-              slideOutVertically(animationSpec = tween(200)) { fullHeight -> fullHeight / 3 },
+            fadeOut(tween(160)) +
+              slideOutVertically(animationSpec = tween(180)) { fullHeight -> fullHeight / 2 },
         ) {
           if (activeRequest != null) {
             val editorViewModel: ReminderEditorViewModel =
@@ -333,13 +369,33 @@ fun RemindlyNavHost(
                     preferencesRepository = container.preferencesRepository,
                   ),
               )
+            val bulkViewModel: BulkReminderViewModel? =
+              if (activeRequest.reminderId == null) {
+                viewModel(
+                  key = "bulk_sheet_${activeRequest.nonce}",
+                  factory =
+                    BulkReminderViewModel.factory(
+                      reminderRepository = container.reminderRepository,
+                      preferencesRepository = container.preferencesRepository,
+                    ),
+                )
+              } else {
+                null
+              }
             ReminderEditorSheetOverlay(
               viewModel = editorViewModel,
+              bulkViewModel = bulkViewModel,
+              initialBulkMode = activeRequest.initialBulkMode,
               onDismiss = { editorSheetRequest = null },
               onDeleted = { id, title ->
                 pendingDeletedFromEditor = id to title
                 editorSheetRequest = null
                 selectedMainTab = MainNavTab.HOME
+              },
+              onBulkSaved = { count ->
+                editorSheetRequest = null
+                selectedMainTab = MainNavTab.HOME
+                homeViewModel.notifyBulkAdded(count)
               },
             )
           }

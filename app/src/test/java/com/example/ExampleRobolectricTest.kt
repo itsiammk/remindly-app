@@ -11,6 +11,8 @@ import com.example.data.local.RemindlyDatabase
 import com.example.data.preferences.PreferencesRepository
 import com.example.data.repository.ImportDuplicatePolicy
 import com.example.data.repository.ReminderRepository
+import com.example.domain.model.AppDisplaySize
+import com.example.domain.model.AppFontFamily
 import com.example.domain.model.DeliveryChannel
 import com.example.domain.model.HistoryEventType
 import com.example.domain.model.OffsetType
@@ -20,6 +22,8 @@ import com.example.domain.model.ReminderHistoryEntry
 import com.example.domain.model.ReminderOffset
 import com.example.domain.model.RepeatRuleType
 import com.example.domain.time.IstDate
+import com.example.domain.time.RecurrenceCalculator
+import com.example.ui.components.WishHelper
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.robolectric.Shadows
@@ -312,12 +316,153 @@ class ExampleRobolectricTest {
 
   @Test
   fun `MainActivity handles 32-bit ActivityResult request codes without FragmentActivity 16-bit crash`() {
-    val controller = org.robolectric.Robolectric.buildActivity(MainActivity::class.java).setup()
-    val activity = controller.get()
-    ActivityCompat.requestPermissions(
-      activity,
-      arrayOf(Manifest.permission.POST_NOTIFICATIONS),
-      0x0001_0001,
-    )
+    val controller = org.robolectric.Robolectric.buildActivity(MainActivity::class.java).create()
+    try {
+      val activity = controller.get()
+      ActivityCompat.requestPermissions(
+        activity,
+        arrayOf(Manifest.permission.POST_NOTIFICATIONS),
+        0x0001_0001,
+      )
+    } finally {
+      controller.destroy()
+    }
+  }
+
+  @Test
+  fun `saveBulkReminders persists multiple reminders computes IST occurrences and schedules alarms`() = runTest {
+    val scheduler = AlarmScheduler(context)
+    val repoWithScheduler =
+      ReminderRepository(db.reminderDao(), PreferencesRepository(context), scheduler)
+    val now = IstDate(2026, 11, 22).toEpochMillis(9, 0)
+
+    val batch =
+      listOf(
+        Reminder(
+          title = "Mom Birthday",
+          category = ReminderCategory.BIRTHDAY,
+          anchorYear = 1972,
+          anchorMonth = 12,
+          anchorDay = 12,
+          yearKnown = true,
+          hasExplicitTime = false,
+          repeatRule = RepeatRuleType.YEARLY,
+        ),
+        Reminder(
+          title = "Electricity Bill",
+          category = ReminderCategory.BILL,
+          anchorYear = 2026,
+          anchorMonth = 12,
+          anchorDay = 5,
+          hasExplicitTime = true,
+          hour = 10,
+          minute = 30,
+          repeatRule = RepeatRuleType.MONTHLY,
+        ),
+        Reminder(
+          title = "   ", // blank titles ignored cleanly
+          category = ReminderCategory.OTHER,
+          anchorYear = 2026,
+          anchorMonth = 11,
+          anchorDay = 25,
+        ),
+      )
+
+    val ids = repoWithScheduler.saveBulkReminders(batch, nowMillis = now)
+    assertEquals(2, ids.size)
+
+    val all = repoWithScheduler.activeReminders.first()
+    assertEquals(2, all.size)
+    assertEquals(IstDate(2026, 12, 12), IstDate.fromEpochMillis(all.first { it.title == "Mom Birthday" }.nextOccurrenceEpochMillis))
+    assertEquals(IstDate(2026, 12, 5), IstDate.fromEpochMillis(all.first { it.title == "Electricity Bill" }.nextOccurrenceEpochMillis))
+
+    val am = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+    assertTrue(Shadows.shadowOf(am).scheduledAlarms.isNotEmpty())
+  }
+
+  @Test
+  fun `rolloverPassedRecurringReminders auto-advances past birthdays including 29 Feb and reschedules`() = runTest {
+    val scheduler = AlarmScheduler(context)
+    val repoWithScheduler =
+      ReminderRepository(db.reminderDao(), PreferencesRepository(context), scheduler)
+
+    // Save two birthdays when today is 10 Feb 2027
+    val saveTime = IstDate(2027, 2, 10).toEpochMillis(9, 0)
+    val priyaId =
+      repoWithScheduler.saveReminder(
+        Reminder(
+          title = "Priya Sharma",
+          category = ReminderCategory.BIRTHDAY,
+          anchorYear = 1995,
+          anchorMonth = 2,
+          anchorDay = 14,
+          yearKnown = true,
+          repeatRule = RepeatRuleType.YEARLY,
+        ),
+        nowMillis = saveTime,
+      )
+    val leapId =
+      repoWithScheduler.saveReminder(
+        Reminder(
+          title = "Leap Friend",
+          category = ReminderCategory.BIRTHDAY,
+          anchorYear = 2024,
+          anchorMonth = 2,
+          anchorDay = 29,
+          yearKnown = false,
+          repeatRule = RepeatRuleType.YEARLY,
+        ),
+        nowMillis = saveTime,
+      )
+
+    // Initially Priya is 14 Feb 2027 (Turns 32), Leap Friend is 28 Feb 2027
+    val priyaBefore = repoWithScheduler.getReminderById(priyaId)!!
+    assertEquals(IstDate(2027, 2, 14), IstDate.fromEpochMillis(priyaBefore.nextOccurrenceEpochMillis))
+    assertEquals("Turns 32", RecurrenceCalculator.milestoneLabel(priyaBefore))
+
+    val leapBefore = repoWithScheduler.getReminderById(leapId)!!
+    assertEquals(IstDate(2027, 2, 28), IstDate.fromEpochMillis(leapBefore.nextOccurrenceEpochMillis))
+
+    // Advance clock to 5 Mar 2027 -> rollover moves Priya to 14 Feb 2028 (Turns 33) and Leap Friend to 29 Feb 2028
+    val march5 = IstDate(2027, 3, 5).toEpochMillis(8, 0)
+    val rolled = repoWithScheduler.rolloverPassedRecurringReminders(nowMillis = march5)
+    assertEquals(2, rolled)
+
+    val priyaAfter = repoWithScheduler.getReminderById(priyaId)!!
+    assertEquals(IstDate(2028, 2, 14), IstDate.fromEpochMillis(priyaAfter.nextOccurrenceEpochMillis))
+    assertEquals("Turns 33", RecurrenceCalculator.milestoneLabel(priyaAfter))
+
+    val leapAfter = repoWithScheduler.getReminderById(leapId)!!
+    assertEquals(IstDate(2028, 2, 29), IstDate.fromEpochMillis(leapAfter.nextOccurrenceEpochMillis))
+  }
+
+  @Test
+  fun `preferences persist font family and display size and wish messages format cleanly`() = runTest {
+    val prefsRepo = PreferencesRepository(context)
+    prefsRepo.setFontFamily(AppFontFamily.UBUNTU)
+    prefsRepo.setDisplaySize(AppDisplaySize.EXTRA_LARGE)
+
+    val loaded = prefsRepo.currentPreferences()
+    assertEquals(AppFontFamily.UBUNTU, loaded.fontFamily)
+    assertEquals(AppDisplaySize.EXTRA_LARGE, loaded.displaySize)
+
+    val birthdayKnown =
+      Reminder(
+        title = "Priya",
+        category = ReminderCategory.BIRTHDAY,
+        anchorYear = 1995,
+        anchorMonth = 7,
+        anchorDay = 22,
+        yearKnown = true,
+        nextOccurrenceEpochMillis = IstDate(2027, 7, 22).toEpochMillis(0, 0),
+      )
+    val msgKnown = WishHelper.buildDefaultWishMessage(birthdayKnown)
+    assertTrue(msgKnown.contains("32nd"))
+    assertTrue(msgKnown.contains("Priya"))
+
+    val birthdayUnknown = birthdayKnown.copy(yearKnown = false)
+    val msgUnknown = WishHelper.buildDefaultWishMessage(birthdayUnknown)
+    assertFalse(msgUnknown.contains("32"))
+    assertTrue(msgUnknown.contains("Happy Birthday Priya"))
   }
 }

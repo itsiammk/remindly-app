@@ -146,9 +146,9 @@ fun AmbientOrbBackground(
       val h = size.height
       if (w <= 0f || h <= 0f) return@Canvas
 
-      val primaryAlpha = if (palette.isMonochrome) (if (palette.isDark) 0.45f else 0.48f) else (if (pulseBoost) 0.42f else 0.28f)
-      val secondaryAlpha = if (palette.isMonochrome) (if (palette.isDark) 0.35f else 0.40f) else (if (pulseBoost) 0.36f else 0.24f)
-      val tertiaryAlpha = if (palette.isMonochrome) (if (palette.isDark) 0.25f else 0.32f) else (if (pulseBoost) 0.28f else 0.18f)
+      val primaryAlpha = if (palette.isMonochrome) (if (palette.isDark) 0.28f else 0.34f) else (if (pulseBoost) 0.34f else 0.19f)
+      val secondaryAlpha = if (palette.isMonochrome) (if (palette.isDark) 0.20f else 0.28f) else (if (pulseBoost) 0.28f else 0.15f)
+      val tertiaryAlpha = if (palette.isMonochrome) (if (palette.isDark) 0.14f else 0.22f) else (if (pulseBoost) 0.22f else 0.12f)
 
       val c1 =
         Offset(
@@ -211,7 +211,7 @@ fun AmbientOrbBackground(
 fun GlassSurface(
   modifier: Modifier = Modifier,
   level: GlassLevel = GlassLevel.CARD,
-  shape: Shape = RoundedCornerShape(24.dp),
+  shape: Shape = RoundedCornerShape(10.dp),
   tintOverlay: Color? = null,
   accentBorder: Color? = null,
   onClick: (() -> Unit)? = null,
@@ -225,8 +225,8 @@ fun GlassSurface(
 
   val scale by
     animateFloatAsState(
-      targetValue = if (onClick != null && isPressed && !perf.reducedMotion) 0.965f else 1f,
-      animationSpec = spring(dampingRatio = 0.72f, stiffness = Spring.StiffnessMediumLow),
+      targetValue = if (onClick != null && isPressed && !perf.reducedMotion) 0.982f else 1f,
+      animationSpec = spring(dampingRatio = 0.80f, stiffness = Spring.StiffnessMedium),
       label = "glass_press_scale",
     )
 
@@ -234,24 +234,24 @@ fun GlassSurface(
     when (level) {
       GlassLevel.CARD ->
         Quadruple(
-          if (palette.isDark) 0.12f else 0.78f,
-          if (palette.isDark) 0.07f else 0.56f,
+          if (palette.isDark) 0.08f else 0.96f,
+          if (palette.isDark) 0.05f else 0.90f,
           palette.cardSolidFallback,
-          if (palette.isDark) 6.dp else 10.dp,
+          if (palette.isDark) 0.dp else 1.dp,
         )
       GlassLevel.BAR ->
         Quadruple(
-          if (palette.isDark) 0.20f else 0.86f,
-          if (palette.isDark) 0.14f else 0.68f,
+          if (palette.isDark) 0.13f else 0.98f,
+          if (palette.isDark) 0.09f else 0.94f,
           palette.barSolidFallback,
-          if (palette.isDark) 10.dp else 14.dp,
+          if (palette.isDark) 2.dp else 4.dp,
         )
       GlassLevel.DIALOG ->
         Quadruple(
-          if (palette.isDark) 0.92f else 0.94f,
-          if (palette.isDark) 0.84f else 0.88f,
+          if (palette.isDark) 0.96f else 0.99f,
+          if (palette.isDark) 0.92f else 0.97f,
           palette.dialogSolidFallback,
-          18.dp,
+          12.dp,
         )
     }
 
@@ -262,27 +262,42 @@ fun GlassSurface(
       GlassLevel.DIALOG -> palette.dialogGlassBase
     }
 
-  val backgroundBrush =
-    if (perf.lowPowerVisuals) {
-      val fallbackFill =
-        if (tintOverlay != null) lerpColor(solidFallback, tintOverlay, 0.16f) else solidFallback
-      Brush.verticalGradient(listOf(fallbackFill, fallbackFill))
+  val targetTopColor =
+    if (perf.lowPowerVisuals || palette.isMonochrome) {
+      if (tintOverlay != null) lerpColor(solidFallback, tintOverlay, if (palette.isDark) 0.14f else 0.08f)
+      else solidFallback
     } else {
-      val cTop =
-        if (tintOverlay != null) lerpColor(baseColor.copy(alpha = topAlpha), tintOverlay, 0.22f)
-        else baseColor.copy(alpha = topAlpha)
-      val cBottom =
-        if (tintOverlay != null) lerpColor(baseColor.copy(alpha = bottomAlpha), tintOverlay, 0.16f)
-        else baseColor.copy(alpha = bottomAlpha)
-      Brush.verticalGradient(listOf(cTop, cBottom))
+      val baseTop = baseColor.copy(alpha = topAlpha)
+      if (tintOverlay != null) lerpColor(baseTop, tintOverlay, 0.18f) else baseTop
     }
 
-  val borderBrush =
-    if (accentBorder != null) {
-      Brush.verticalGradient(listOf(accentBorder.copy(alpha = 0.78f), accentBorder.copy(alpha = 0.30f)))
+  val targetBottomColor =
+    if (perf.lowPowerVisuals || palette.isMonochrome) {
+      targetTopColor
     } else {
-      Brush.verticalGradient(listOf(palette.glassBorderTop, palette.glassBorderBottom))
+      val baseBottom = baseColor.copy(alpha = bottomAlpha)
+      if (tintOverlay != null) lerpColor(baseBottom, tintOverlay, 0.13f) else baseBottom
     }
+
+  val animColorSpec = tween<Color>(if (perf.reducedMotion) 0 else 200)
+  val cTop by animateColorAsState(targetTopColor, animColorSpec, label = "surface_top")
+  val cBottom by animateColorAsState(targetBottomColor, animColorSpec, label = "surface_bottom")
+
+  val borderTopColor by
+    animateColorAsState(
+      targetValue = accentBorder?.copy(alpha = 0.72f) ?: palette.glassBorderTop,
+      animationSpec = animColorSpec,
+      label = "surface_border_top",
+    )
+  val borderBottomColor by
+    animateColorAsState(
+      targetValue = accentBorder?.copy(alpha = 0.42f) ?: palette.glassBorderBottom,
+      animationSpec = animColorSpec,
+      label = "surface_border_bottom",
+    )
+
+  val backgroundBrush = Brush.verticalGradient(listOf(cTop, cBottom))
+  val borderBrush = Brush.verticalGradient(listOf(borderTopColor, borderBottomColor))
 
   val clickableMod =
     if (onClick != null) {
@@ -299,7 +314,7 @@ fun GlassSurface(
     }
 
   val shadowColor =
-    if (palette.isDark) Color.Black.copy(alpha = 0.42f) else Color(0xFF101828).copy(alpha = 0.10f)
+    if (palette.isDark) Color.Black.copy(alpha = 0.36f) else Color(0xFF09090B).copy(alpha = 0.06f)
 
   Box(
     modifier =
@@ -309,7 +324,7 @@ fun GlassSurface(
           scaleY = scale
         }
         .then(
-          if (!palette.isMonochrome || !palette.isDark) {
+          if (shadowElevation > 0.dp) {
             Modifier.shadow(
               elevation = shadowElevation,
               shape = shape,
@@ -339,9 +354,10 @@ fun GlassIconButton(
   size: Dp = 44.dp,
 ) {
   val palette = LocalRemindlyPalette.current
+  val iconShape = RoundedCornerShape(8.dp)
   GlassSurface(
     level = GlassLevel.BAR,
-    shape = CircleShape,
+    shape = iconShape,
     tintOverlay = if (accentHighlighted) palette.primaryAccent else null,
     accentBorder = if (accentHighlighted) palette.primaryAccent else null,
     onClick = onClick,
@@ -356,7 +372,7 @@ fun GlassIconButton(
         imageVector = icon,
         contentDescription = null,
         tint = if (accentHighlighted) palette.primaryAccent else tint,
-        modifier = Modifier.size(20.dp),
+        modifier = Modifier.size(19.dp),
       )
     }
   }
@@ -370,45 +386,38 @@ fun GlassPillButton(
   icon: ImageVector? = null,
   isPrimary: Boolean = true,
   enabled: Boolean = true,
-  contentPadding: PaddingValues = PaddingValues(horizontal = 22.dp, vertical = 14.dp),
+  contentPadding: PaddingValues = PaddingValues(horizontal = 18.dp, vertical = 12.dp),
 ) {
   val palette = LocalRemindlyPalette.current
   val perf = LocalVisualPerformance.current
   val haptic = LocalHapticFeedback.current
   val interactionSource = remember { MutableInteractionSource() }
   val isPressed by interactionSource.collectIsPressedAsState()
+  val btnShape = RoundedCornerShape(8.dp)
 
   val scale by
     animateFloatAsState(
-      targetValue = if (enabled && isPressed && !perf.reducedMotion) 0.96f else 1f,
-      animationSpec = spring(dampingRatio = 0.72f, stiffness = Spring.StiffnessMedium),
+      targetValue = if (enabled && isPressed && !perf.reducedMotion) 0.968f else 1f,
+      animationSpec = spring(dampingRatio = 0.78f, stiffness = Spring.StiffnessMedium),
       label = "pill_scale",
     )
 
-  val bgColor =
+  val targetBgColor =
     when {
       !enabled && isPrimary -> palette.primaryAccent.copy(alpha = 0.35f)
       isPrimary -> palette.primaryAccent
-      else -> palette.barGlassBase.copy(alpha = if (palette.isDark) 0.16f else 0.72f)
+      else -> palette.cardSolidFallback
     }
-  val contentColor =
+  val targetContentColor =
     when {
       !enabled && isPrimary -> palette.onPrimaryAccent.copy(alpha = 0.7f)
       isPrimary -> palette.onPrimaryAccent
       else -> palette.textPrimary
     }
 
-  val glowShadow =
-    if (isPrimary && enabled && !palette.isMonochrome) {
-      Modifier.shadow(
-        elevation = 14.dp,
-        shape = CircleShape,
-        ambientColor = palette.primaryAccent.copy(alpha = 0.45f),
-        spotColor = palette.primaryAccent.copy(alpha = 0.45f),
-      )
-    } else {
-      Modifier
-    }
+  val colorSpec = tween<Color>(if (perf.reducedMotion) 0 else 180)
+  val bgColor by animateColorAsState(targetBgColor, colorSpec, label = "btn_bg")
+  val contentColor by animateColorAsState(targetContentColor, colorSpec, label = "btn_fg")
 
   Box(
     modifier =
@@ -418,17 +427,13 @@ fun GlassPillButton(
           scaleX = scale
           scaleY = scale
         }
-        .then(glowShadow)
-        .clip(CircleShape)
+        .clip(btnShape)
         .background(bgColor)
         .then(
           if (!isPrimary) {
             Modifier.border(
-              BorderStroke(
-                1.dp,
-                Brush.verticalGradient(listOf(palette.glassBorderTop, palette.glassBorderBottom)),
-              ),
-              CircleShape,
+              BorderStroke(1.dp, palette.glassBorderBottom),
+              btnShape,
             )
           } else {
             Modifier
@@ -456,7 +461,7 @@ fun GlassPillButton(
           imageVector = icon,
           contentDescription = null,
           tint = contentColor,
-          modifier = Modifier.size(18.dp),
+          modifier = Modifier.size(17.dp),
         )
       }
       Text(
@@ -478,29 +483,30 @@ fun GlassSwitch(
   val palette = LocalRemindlyPalette.current
   val perf = LocalVisualPerformance.current
   val haptic = LocalHapticFeedback.current
+  val trackShape = RoundedCornerShape(13.dp)
 
   val trackColor by
     animateColorAsState(
       targetValue =
         if (checked) palette.primaryAccent
-        else palette.textSecondary.copy(alpha = if (palette.isDark) 0.25f else 0.18f),
-      animationSpec = tween(if (perf.reducedMotion) 0 else 220),
+        else palette.textSecondary.copy(alpha = if (palette.isDark) 0.28f else 0.20f),
+      animationSpec = tween(if (perf.reducedMotion) 0 else 200),
       label = "switch_track",
     )
 
   val knobColor by
     animateColorAsState(
       targetValue = if (checked) palette.onPrimaryAccent else Color.White,
-      animationSpec = tween(if (perf.reducedMotion) 0 else 220),
+      animationSpec = tween(if (perf.reducedMotion) 0 else 200),
       label = "switch_knob",
     )
 
   val knobOffset by
     animateDpAsState(
-      targetValue = if (checked) 22.dp else 2.dp,
+      targetValue = if (checked) 22.dp else 3.dp,
       animationSpec =
         if (perf.reducedMotion) tween(0)
-        else spring(dampingRatio = 0.72f, stiffness = Spring.StiffnessMedium),
+        else spring(dampingRatio = 0.78f, stiffness = Spring.StiffnessMedium),
       label = "switch_knob_offset",
     )
 
@@ -508,7 +514,7 @@ fun GlassSwitch(
     modifier =
       modifier
         .minimumInteractiveComponentSize()
-        .clip(CircleShape)
+        .clip(RoundedCornerShape(8.dp))
         .clickable(
           enabled = enabled,
           role = Role.Switch,
@@ -522,24 +528,24 @@ fun GlassSwitch(
   ) {
     Box(
       modifier =
-        Modifier.width(50.dp)
-          .height(30.dp)
-          .clip(CircleShape)
+        Modifier.width(46.dp)
+          .height(26.dp)
+          .clip(trackShape)
           .background(trackColor)
           .border(
             width = 1.dp,
             color =
-              if (checked) palette.primaryAccent.copy(alpha = 0.4f)
-              else palette.glassBorderTop.copy(alpha = 0.55f),
-            shape = CircleShape,
+              if (checked) palette.primaryAccent
+              else palette.glassBorderBottom,
+            shape = trackShape,
           ),
       contentAlignment = Alignment.CenterStart,
     ) {
       Box(
         modifier =
           Modifier.offset(x = knobOffset)
-            .size(24.dp)
-            .shadow(3.dp, CircleShape)
+            .size(20.dp)
+            .shadow(2.dp, CircleShape)
             .clip(CircleShape)
             .background(knobColor),
       )
@@ -551,19 +557,20 @@ fun GlassSwitch(
 fun AnimatedCheckmark(
   checked: Boolean,
   modifier: Modifier = Modifier,
-  size: Dp = 24.dp,
+  size: Dp = 22.dp,
   checkedFillColor: Color = LocalRemindlyPalette.current.primaryAccent,
   checkmarkColor: Color = LocalRemindlyPalette.current.onPrimaryAccent,
 ) {
   val palette = LocalRemindlyPalette.current
   val perf = LocalVisualPerformance.current
+  val boxShape = RoundedCornerShape(5.dp)
 
   val progress by
     animateFloatAsState(
       targetValue = if (checked) 1f else 0f,
       animationSpec =
         if (perf.reducedMotion) tween(0)
-        else spring(dampingRatio = 0.8f, stiffness = Spring.StiffnessMedium),
+        else spring(dampingRatio = 0.82f, stiffness = Spring.StiffnessMedium),
       label = "check_draw",
     )
 
@@ -571,26 +578,33 @@ fun AnimatedCheckmark(
     animateColorAsState(
       targetValue =
         if (checked) checkedFillColor
-        else palette.cardGlassBase.copy(alpha = if (palette.isDark) 0.08f else 0.45f),
-      animationSpec = tween(if (perf.reducedMotion) 0 else 180),
+        else palette.cardSolidFallback,
+      animationSpec = tween(if (perf.reducedMotion) 0 else 160),
       label = "check_fill",
+    )
+
+  val borderColor by
+    animateColorAsState(
+      targetValue = if (checked) checkedFillColor else palette.textSecondary.copy(alpha = 0.45f),
+      animationSpec = tween(if (perf.reducedMotion) 0 else 160),
+      label = "check_border",
     )
 
   Box(
     modifier =
       modifier
         .size(size)
-        .clip(CircleShape)
+        .clip(boxShape)
         .background(fillColor)
         .border(
           width = 1.5.dp,
-          color = if (checked) checkedFillColor else palette.textSecondary.copy(alpha = 0.45f),
-          shape = CircleShape,
+          color = borderColor,
+          shape = boxShape,
         ),
     contentAlignment = Alignment.Center,
   ) {
     if (progress > 0.02f) {
-      Canvas(modifier = Modifier.fillMaxSize().padding(5.dp)) {
+      Canvas(modifier = Modifier.fillMaxSize().padding(4.dp)) {
         val w = this.size.width
         val h = this.size.height
         val fullPath =
@@ -605,7 +619,7 @@ fun AnimatedCheckmark(
         drawPath(
           path = animatedPath,
           color = checkmarkColor,
-          style = Stroke(width = 2.2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round),
+          style = Stroke(width = 2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round),
         )
       }
     }
@@ -639,17 +653,18 @@ fun SkeletonReminderPlaceholder(modifier: Modifier = Modifier) {
     repeat(4) {
       GlassSurface(
         level = GlassLevel.CARD,
+        shape = RoundedCornerShape(10.dp),
         modifier = Modifier.fillMaxWidth().height(84.dp),
       ) {
         Row(
-          modifier = Modifier.fillMaxSize().padding(horizontal = 18.dp),
+          modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp),
           verticalAlignment = Alignment.CenterVertically,
           horizontalArrangement = Arrangement.spacedBy(14.dp),
         ) {
           Box(
             modifier =
-              Modifier.size(44.dp)
-                .clip(CircleShape)
+              Modifier.size(40.dp)
+                .clip(RoundedCornerShape(8.dp))
                 .background(palette.textSecondary.copy(alpha = 0.14f * shimmerAlpha)),
           )
           Column(
@@ -660,14 +675,14 @@ fun SkeletonReminderPlaceholder(modifier: Modifier = Modifier) {
               modifier =
                 Modifier.fillMaxWidth(0.58f)
                   .height(14.dp)
-                  .clip(CircleShape)
+                  .clip(RoundedCornerShape(4.dp))
                   .background(palette.textSecondary.copy(alpha = 0.18f * shimmerAlpha)),
             )
             Box(
               modifier =
                 Modifier.fillMaxWidth(0.38f)
                   .height(11.dp)
-                  .clip(CircleShape)
+                  .clip(RoundedCornerShape(4.dp))
                   .background(palette.textSecondary.copy(alpha = 0.12f * shimmerAlpha)),
             )
           }
@@ -675,7 +690,7 @@ fun SkeletonReminderPlaceholder(modifier: Modifier = Modifier) {
             modifier =
               Modifier.width(58.dp)
                 .height(24.dp)
-                .clip(CircleShape)
+                .clip(RoundedCornerShape(6.dp))
                 .background(palette.textSecondary.copy(alpha = 0.12f * shimmerAlpha)),
           )
         }
@@ -696,6 +711,7 @@ fun FloatingGlassBottomBar(
   onSelectTab: (MainNavTab) -> Unit,
   onAddClick: () -> Unit,
   isMinimized: Boolean = false,
+  isScrolledDark: Boolean = false,
   modifier: Modifier = Modifier,
 ) {
   val palette = LocalRemindlyPalette.current
@@ -703,17 +719,79 @@ fun FloatingGlassBottomBar(
   val strings = LocalStrings.current
   val haptic = LocalHapticFeedback.current
 
+  val barShape = RoundedCornerShape(12.dp)
+  val itemShape = RoundedCornerShape(8.dp)
+  val animDuration = if (perf.reducedMotion) 0 else 240
+  val colorSpec = tween<Color>(animDuration)
+
+  // Smooth transition to rich zinc-950 dark navbar while scrolling
+  val targetBarBg =
+    if (isScrolledDark) {
+      Color(0xFF09090B).copy(alpha = 0.96f)
+    } else {
+      palette.barSolidFallback.copy(alpha = if (palette.isDark) 0.94f else 0.97f)
+    }
+  val targetBarBorder =
+    if (isScrolledDark) {
+      Color(0xFF27272A)
+    } else {
+      palette.glassBorderBottom
+    }
+  val targetSelectedBg =
+    when {
+      isScrolledDark && palette.isDark && !palette.isMonochrome ->
+        palette.primaryAccent.copy(alpha = 0.18f)
+      isScrolledDark -> Color(0xFF27272A)
+      else -> palette.primarySoft
+    }
+  val targetSelectedBorder =
+    when {
+      isScrolledDark && palette.isDark && !palette.isMonochrome ->
+        palette.primaryAccent.copy(alpha = 0.35f)
+      isScrolledDark -> Color(0xFF3F3F46)
+      else -> palette.glassBorderBottom
+    }
+  val targetSelectedFg =
+    when {
+      isScrolledDark && palette.isDark && !palette.isMonochrome -> palette.primaryAccent
+      isScrolledDark -> Color(0xFFFAFAFA)
+      else -> palette.primaryAccent
+    }
+  val targetUnselectedFg =
+    if (isScrolledDark) Color(0xFFA1A1AA) else palette.textSecondary
+  val targetAddBg =
+    when {
+      isScrolledDark && palette.isDark && !palette.isMonochrome -> palette.primaryAccent
+      isScrolledDark -> Color(0xFFFAFAFA)
+      else -> palette.primaryAccent
+    }
+  val targetAddFg =
+    when {
+      isScrolledDark && palette.isDark && !palette.isMonochrome -> palette.onPrimaryAccent
+      isScrolledDark -> Color(0xFF09090B)
+      else -> palette.onPrimaryAccent
+    }
+
+  val barBg by animateColorAsState(targetBarBg, colorSpec, label = "navbar_bg")
+  val barBorder by animateColorAsState(targetBarBorder, colorSpec, label = "navbar_border")
+  val activeBg by animateColorAsState(targetSelectedBg, colorSpec, label = "navbar_active_bg")
+  val activeBorder by animateColorAsState(targetSelectedBorder, colorSpec, label = "navbar_active_border")
+  val selectedFg by animateColorAsState(targetSelectedFg, colorSpec, label = "navbar_selected_fg")
+  val unselectedFg by animateColorAsState(targetUnselectedFg, colorSpec, label = "navbar_unselected_fg")
+  val addBg by animateColorAsState(targetAddBg, colorSpec, label = "navbar_add_bg")
+  val addFg by animateColorAsState(targetAddFg, colorSpec, label = "navbar_add_fg")
+
   val barScale by
     animateFloatAsState(
-      targetValue = if (isMinimized) 0.90f else 1f,
-      animationSpec = spring(dampingRatio = 0.78f, stiffness = Spring.StiffnessMediumLow),
+      targetValue = if (isMinimized) 0.97f else 1f,
+      animationSpec = spring(dampingRatio = 0.80f, stiffness = Spring.StiffnessMediumLow),
       label = "bottom_bar_scale",
     )
-  val barAlpha by
-    animateFloatAsState(
-      targetValue = if (isMinimized) 0.72f else 1f,
-      animationSpec = tween(if (perf.reducedMotion) 0 else 200),
-      label = "bottom_bar_alpha",
+  val barElevation by
+    animateDpAsState(
+      targetValue = if (isScrolledDark) 12.dp else 4.dp,
+      animationSpec = tween(animDuration),
+      label = "bottom_bar_elevation",
     )
 
   Box(
@@ -721,31 +799,37 @@ fun FloatingGlassBottomBar(
       modifier
         .fillMaxWidth()
         .navigationBarsPadding()
-        .padding(horizontal = 20.dp, vertical = 12.dp),
+        .padding(horizontal = 18.dp, vertical = 12.dp),
     contentAlignment = Alignment.Center,
   ) {
-    GlassSurface(
-      level = GlassLevel.BAR,
-      shape = CircleShape,
+    Box(
       modifier =
-        Modifier.widthIn(max = 460.dp)
+        Modifier.widthIn(max = 420.dp)
           .fillMaxWidth()
-          .height(68.dp)
+          .height(60.dp)
           .graphicsLayer {
             scaleX = barScale
             scaleY = barScale
-            alpha = barAlpha
-          },
+          }
+          .shadow(
+            elevation = barElevation,
+            shape = barShape,
+            ambientColor = Color.Black.copy(alpha = if (isScrolledDark) 0.45f else 0.14f),
+            spotColor = Color.Black.copy(alpha = if (isScrolledDark) 0.45f else 0.14f),
+          )
+          .clip(barShape)
+          .background(barBg)
+          .border(1.dp, barBorder, barShape),
     ) {
       Row(
-        modifier = Modifier.fillMaxSize().padding(horizontal = 8.dp),
+        modifier = Modifier.fillMaxSize().padding(horizontal = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween,
       ) {
         // Left tabs: Home & Calendar with sliding indicator
         val leftTabs = listOf(MainNavTab.HOME, MainNavTab.CALENDAR)
         BoxWithConstraints(
-          modifier = Modifier.weight(2f).height(52.dp),
+          modifier = Modifier.weight(2f).height(46.dp),
         ) {
           val slotWidth = maxWidth / 2f
           val showLeftIndicator = selectedTab == MainNavTab.HOME || selectedTab == MainNavTab.CALENDAR
@@ -760,7 +844,7 @@ fun FloatingGlassBottomBar(
               targetValue = indicatorTargetX,
               animationSpec =
                 if (perf.reducedMotion) tween(0)
-                else spring(dampingRatio = 0.78f, stiffness = Spring.StiffnessMedium),
+                else spring(dampingRatio = 0.82f, stiffness = Spring.StiffnessMedium),
               label = "nav_pill_left",
             )
           if (showLeftIndicator) {
@@ -768,11 +852,11 @@ fun FloatingGlassBottomBar(
               modifier =
                 Modifier.offset { IntOffset(indicatorX.roundToPx(), 0) }
                   .width(slotWidth)
-                  .height(52.dp)
-                  .padding(3.dp)
-                  .clip(CircleShape)
-                  .background(palette.primaryAccent.copy(alpha = 0.16f))
-                  .border(1.dp, palette.primaryAccent.copy(alpha = 0.30f), CircleShape),
+                  .height(46.dp)
+                  .padding(2.dp)
+                  .clip(itemShape)
+                  .background(activeBg)
+                  .border(1.dp, activeBorder, itemShape),
             )
           }
 
@@ -782,37 +866,28 @@ fun FloatingGlassBottomBar(
                 icon = if (tab == MainNavTab.HOME) Icons.Rounded.Home else Icons.Rounded.CalendarMonth,
                 label = if (tab == MainNavTab.HOME) strings.navHome else strings.navCalendar,
                 selected = selectedTab == tab,
+                selectedColor = selectedFg,
+                unselectedColor = unselectedFg,
+                itemShape = itemShape,
                 onClick = { onSelectTab(tab) },
                 modifier =
                   Modifier.weight(1f)
-                    .height(52.dp)
+                    .height(46.dp)
                     .testTag(if (tab == MainNavTab.HOME) "nav_home" else "nav_calendar"),
               )
             }
           }
         }
 
-        Spacer(modifier = Modifier.width(4.dp))
+        Spacer(modifier = Modifier.width(6.dp))
 
-        // Center elevated glowing + Add button
+        // Center shadcn primary square-rounded + Add button
         Box(
           modifier =
-            Modifier.size(54.dp)
+            Modifier.size(44.dp)
               .minimumInteractiveComponentSize()
-              .then(
-                if (!palette.isMonochrome) {
-                  Modifier.shadow(
-                    elevation = 14.dp,
-                    shape = CircleShape,
-                    ambientColor = palette.primaryAccent.copy(alpha = 0.55f),
-                    spotColor = palette.primaryAccent.copy(alpha = 0.55f),
-                  )
-                } else {
-                  Modifier
-                }
-              )
-              .clip(CircleShape)
-              .background(palette.primaryAccent)
+              .clip(itemShape)
+              .background(addBg)
               .clickable {
                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                 onAddClick()
@@ -823,32 +898,35 @@ fun FloatingGlassBottomBar(
           Icon(
             imageVector = Icons.Rounded.Add,
             contentDescription = strings.addReminder,
-            tint = palette.onPrimaryAccent,
-            modifier = Modifier.size(26.dp),
+            tint = addFg,
+            modifier = Modifier.size(22.dp),
           )
         }
 
-        Spacer(modifier = Modifier.width(4.dp))
+        Spacer(modifier = Modifier.width(6.dp))
 
         // Right tab: Settings
         Box(
-          modifier = Modifier.weight(1f).height(52.dp),
+          modifier = Modifier.weight(1f).height(46.dp),
           contentAlignment = Alignment.Center,
         ) {
           if (selectedTab == MainNavTab.SETTINGS) {
             Box(
               modifier =
                 Modifier.fillMaxSize()
-                  .padding(3.dp)
-                  .clip(CircleShape)
-                  .background(palette.primaryAccent.copy(alpha = 0.16f))
-                  .border(1.dp, palette.primaryAccent.copy(alpha = 0.30f), CircleShape),
+                  .padding(2.dp)
+                  .clip(itemShape)
+                  .background(activeBg)
+                  .border(1.dp, activeBorder, itemShape),
             )
           }
           BottomNavItem(
             icon = Icons.Rounded.Settings,
             label = strings.navSettings,
             selected = selectedTab == MainNavTab.SETTINGS,
+            selectedColor = selectedFg,
+            unselectedColor = unselectedFg,
+            itemShape = itemShape,
             onClick = { onSelectTab(MainNavTab.SETTINGS) },
             modifier = Modifier.fillMaxSize().testTag("nav_settings"),
           )
@@ -863,21 +941,24 @@ private fun BottomNavItem(
   icon: ImageVector,
   label: String,
   selected: Boolean,
+  selectedColor: Color,
+  unselectedColor: Color,
+  itemShape: Shape,
   onClick: () -> Unit,
   modifier: Modifier = Modifier,
 ) {
-  val palette = LocalRemindlyPalette.current
   val haptic = LocalHapticFeedback.current
   val contentColor by
     animateColorAsState(
-      targetValue = if (selected) palette.primaryAccent else palette.textSecondary,
+      targetValue = if (selected) selectedColor else unselectedColor,
+      animationSpec = tween(180),
       label = "nav_item_color",
     )
 
   Column(
     modifier =
       modifier
-        .clip(CircleShape)
+        .clip(itemShape)
         .clickable {
           haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
           onClick()
@@ -890,7 +971,7 @@ private fun BottomNavItem(
       imageVector = icon,
       contentDescription = label,
       tint = contentColor,
-      modifier = Modifier.size(21.dp),
+      modifier = Modifier.size(20.dp),
     )
     Text(
       text = label,

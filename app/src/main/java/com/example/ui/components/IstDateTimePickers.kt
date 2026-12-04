@@ -96,7 +96,7 @@ fun IstDatePickerDialog(
   ) {
     GlassSurface(
       level = GlassLevel.DIALOG,
-      shape = RoundedCornerShape(30.dp),
+      shape = RoundedCornerShape(12.dp),
       modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp).widthIn(max = 420.dp),
     ) {
       Column(
@@ -230,15 +230,15 @@ private fun QuickDateChip(
   val palette = LocalRemindlyPalette.current
   Box(
     modifier =
-      Modifier.clip(CircleShape)
+      Modifier.clip(RoundedCornerShape(6.dp))
         .background(
-          if (selected) palette.primaryAccent.copy(alpha = 0.22f)
+          if (selected) palette.primaryAccent.copy(alpha = 0.20f)
           else palette.cardGlassBase.copy(alpha = if (palette.isDark) 0.08f else 0.45f)
         )
         .border(
           1.dp,
           if (selected) palette.primaryAccent else palette.glassBorderBottom,
-          CircleShape,
+          RoundedCornerShape(6.dp),
         )
         .clickable(onClick = onClick)
         .padding(horizontal = 10.dp, vertical = 6.dp),
@@ -307,7 +307,7 @@ fun IstMonthCalendarGrid(
               modifier =
                 Modifier.weight(1f)
                   .height(46.dp)
-                  .clip(RoundedCornerShape(14.dp))
+                  .clip(RoundedCornerShape(8.dp))
                   .clickable {
                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                     onDaySelected(dayNumber)
@@ -321,7 +321,7 @@ fun IstMonthCalendarGrid(
                 Box(
                   modifier =
                     Modifier.size(34.dp)
-                      .clip(CircleShape)
+                      .clip(RoundedCornerShape(8.dp))
                       .background(
                         when {
                           isSelected -> palette.primaryAccent
@@ -330,7 +330,7 @@ fun IstMonthCalendarGrid(
                       )
                       .then(
                         if (isToday && !isSelected) {
-                          Modifier.border(1.5.dp, palette.primaryAccent, CircleShape)
+                          Modifier.border(1.5.dp, palette.primaryAccent, RoundedCornerShape(8.dp))
                         } else {
                           Modifier
                         }
@@ -406,7 +406,7 @@ fun IstTimePickerDialog(
   ) {
     GlassSurface(
       level = GlassLevel.DIALOG,
-      shape = RoundedCornerShape(30.dp),
+      shape = RoundedCornerShape(12.dp),
       modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp).widthIn(max = 380.dp),
     ) {
       Column(
@@ -438,9 +438,9 @@ fun IstTimePickerDialog(
             modifier =
               Modifier.fillMaxWidth()
                 .height(48.dp)
-                .clip(RoundedCornerShape(16.dp))
+                .clip(RoundedCornerShape(8.dp))
                 .background(palette.primaryAccent.copy(alpha = 0.14f))
-                .border(1.dp, palette.primaryAccent.copy(alpha = 0.35f), RoundedCornerShape(16.dp)),
+                .border(1.dp, palette.primaryAccent.copy(alpha = 0.35f), RoundedCornerShape(8.dp)),
           )
 
           Row(
@@ -480,7 +480,7 @@ fun IstTimePickerDialog(
                   modifier =
                     Modifier.fillMaxWidth()
                       .height(44.dp)
-                      .clip(RoundedCornerShape(14.dp))
+                      .clip(RoundedCornerShape(8.dp))
                       .background(
                         if (active) palette.primaryAccent
                         else palette.cardGlassBase.copy(alpha = if (palette.isDark) 0.10f else 0.45f)
@@ -488,7 +488,7 @@ fun IstTimePickerDialog(
                       .border(
                         1.dp,
                         if (active) palette.primaryAccent else palette.glassBorderBottom,
-                        RoundedCornerShape(14.dp),
+                        RoundedCornerShape(8.dp),
                       )
                       .clickable { isPm = pmFlag },
                   contentAlignment = Alignment.Center,

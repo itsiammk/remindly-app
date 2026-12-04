@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Minimal gift box silhouette inside 66dp safe zone -->
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M34,47 L74,47 C75.66,47 77,48.34 77,50 L77,55 C77,56.66 75.66,58 74,58 L34,58 C32.34,58 31,56.66 31,55 L31,50 C31,48.34 32.34,47 34,47 Z" />
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M36,61 L51.5,61 L51.5,77 L40,77 C37.79,77 36,75.21 36,73 Z M56.5,61 L72,61 L72,73 C72,75.21 70.21,77 68,77 L56.5,77 Z" />
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M54,47 C54,47 45,35 39,38 C35,40 37,46 44,47 M54,47 C54,47 63,35 69,38 C73,40 71,46 64,47"
+        android:strokeWidth="3.5"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M54,28 L55.4,31.6 L59,33 L55.4,34.4 L54,38 L52.6,34.4 L49,33 L52.6,31.6 Z" />
+</vector>

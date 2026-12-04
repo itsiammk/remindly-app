@@ -115,6 +115,23 @@ enum class AppLanguage(val tag: String, val nativeLabel: String, val englishLabe
   HINDI("hi", "हिन्दी", "Hindi"),
 }
 
+enum class AppFontFamily(val label: String, val subtitle: String) {
+  INTER("Inter", "Clean Apple / macOS style"),
+  UBUNTU("Ubuntu", "Warm humanist sans"),
+  ROBOTO("Roboto", "Crisp Android classic"),
+  POPPINS("Poppins", "Modern geometric curves"),
+  NUNITO("Nunito", "Friendly soft rounded"),
+  MONTSERRAT("Montserrat", "Editorial & structured"),
+  OPEN_SANS("Open Sans", "Ultra-clear legibility"),
+}
+
+enum class AppDisplaySize(val label: String, val shortLabel: String, val scale: Float) {
+  SMALL("Small", "S", 0.88f),
+  MEDIUM("Medium", "M", 1.0f),
+  LARGE("Large", "L", 1.14f),
+  EXTRA_LARGE("Extra Large", "XL", 1.28f),
+}
+
 enum class HistoryEventType {
   FIRED_NOTIFICATION,
   FIRED_ALARM,
@@ -280,4 +297,6 @@ data class UserPreferences(
   val appLockPinHash: String = "",
   val appLockUseBiometric: Boolean = true,
   val appLockTimeoutSeconds: Int = 0,
+  val fontFamily: AppFontFamily = AppFontFamily.INTER,
+  val displaySize: AppDisplaySize = AppDisplaySize.MEDIUM,
 )

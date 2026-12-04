@@ -140,7 +140,7 @@ fun RecycleBinScreen(
           ) {
             GlassSurface(
               level = GlassLevel.CARD,
-              shape = CircleShape,
+              shape = RoundedCornerShape(12.dp),
               tintOverlay = palette.primaryAccent,
               modifier = Modifier.size(84.dp),
             ) {
@@ -202,7 +202,7 @@ fun RecycleBinScreen(
 
   if (confirmEmptyBin) {
     Dialog(onDismissRequest = { confirmEmptyBin = false }) {
-      GlassSurface(level = GlassLevel.DIALOG, shape = RoundedCornerShape(28.dp)) {
+      GlassSurface(level = GlassLevel.DIALOG, shape = RoundedCornerShape(12.dp)) {
         Column(
           modifier = Modifier.fillMaxWidth().padding(22.dp),
           verticalArrangement = Arrangement.spacedBy(14.dp),
@@ -245,7 +245,7 @@ fun RecycleBinScreen(
   val deleteTarget = pendingPermanentDelete
   if (deleteTarget != null) {
     Dialog(onDismissRequest = { pendingPermanentDelete = null }) {
-      GlassSurface(level = GlassLevel.DIALOG, shape = RoundedCornerShape(28.dp)) {
+      GlassSurface(level = GlassLevel.DIALOG, shape = RoundedCornerShape(12.dp)) {
         Column(
           modifier = Modifier.fillMaxWidth().padding(22.dp),
           verticalArrangement = Arrangement.spacedBy(14.dp),
@@ -315,9 +315,9 @@ private fun DeletedReminderCard(
         Box(
           modifier =
             Modifier.size(42.dp)
-              .clip(CircleShape)
+              .clip(RoundedCornerShape(8.dp))
               .background(catStyle.containerColor)
-              .border(1.dp, catStyle.contentColor.copy(alpha = 0.20f), CircleShape),
+              .border(1.dp, catStyle.contentColor.copy(alpha = 0.20f), RoundedCornerShape(8.dp)),
           contentAlignment = Alignment.Center,
         ) {
           Icon(

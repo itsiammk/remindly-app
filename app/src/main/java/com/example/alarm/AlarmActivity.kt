@@ -118,6 +118,8 @@ class AlarmActivity : ComponentActivity() {
         themeMode = prefs.themeMode,
         accentPalette = prefs.accentPalette,
         lowPowerVisuals = prefs.lowPowerVisuals,
+        fontFamily = prefs.fontFamily,
+        displaySize = prefs.displaySize,
       ) {
         val current = ringingState
         if (current != null) {
@@ -218,7 +220,7 @@ private fun AlarmLockScreenContent(
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
           GlassSurface(
             level = GlassLevel.BAR,
-            shape = CircleShape,
+            shape = RoundedCornerShape(6.dp),
             tintOverlay = catStyle.contentColor,
             accentBorder = catStyle.contentColor.copy(alpha = 0.35f),
           ) {
@@ -275,19 +277,19 @@ private fun AlarmLockScreenContent(
           modifier = Modifier.padding(vertical = 14.dp),
         ) {
           Box(contentAlignment = Alignment.Center) {
-            // Outer pulsing aura ring
+            // Outer pulsing aura frame
             Box(
               modifier =
-                Modifier.size(152.dp)
+                Modifier.size(148.dp)
                   .scale(pulseScale)
-                  .clip(CircleShape)
+                  .clip(RoundedCornerShape(20.dp))
                   .background(catStyle.contentColor.copy(alpha = 0.14f))
-                  .border(1.5.dp, catStyle.contentColor.copy(alpha = 0.35f), CircleShape),
+                  .border(1.5.dp, catStyle.contentColor.copy(alpha = 0.35f), RoundedCornerShape(20.dp)),
             )
 
             GlassSurface(
               level = GlassLevel.DIALOG,
-              shape = CircleShape,
+              shape = RoundedCornerShape(16.dp),
               tintOverlay = catStyle.contentColor,
               accentBorder = catStyle.contentColor.copy(alpha = 0.50f),
               modifier = Modifier.size(116.dp),
@@ -314,7 +316,7 @@ private fun AlarmLockScreenContent(
 
           if (state.offsetLabel.isNotBlank()) {
             Spacer(modifier = Modifier.height(10.dp))
-            GlassSurface(level = GlassLevel.CARD, shape = CircleShape) {
+            GlassSurface(level = GlassLevel.CARD, shape = RoundedCornerShape(6.dp)) {
               Text(
                 text = state.offsetLabel,
                 style = MaterialTheme.typography.labelMedium,
@@ -388,8 +390,8 @@ private fun SlideToDoneGlassTrack(
   BoxWithConstraints(
     modifier =
       modifier
-        .height(66.dp)
-        .clip(CircleShape)
+        .height(64.dp)
+        .clip(RoundedCornerShape(10.dp))
         .clickable(
           role = Role.Button,
           onClickLabel = label,
@@ -411,7 +413,7 @@ private fun SlideToDoneGlassTrack(
 
     GlassSurface(
       level = GlassLevel.DIALOG,
-      shape = CircleShape,
+      shape = RoundedCornerShape(10.dp),
       tintOverlay = palette.primaryAccent,
       accentBorder = palette.primaryAccent.copy(alpha = 0.45f),
       modifier = Modifier.fillMaxSize(),
@@ -427,7 +429,7 @@ private fun SlideToDoneGlassTrack(
           Box(
             modifier =
               Modifier.fillMaxSize()
-                .clip(RoundedCornerShape(32.dp))
+                .clip(RoundedCornerShape(8.dp))
                 .background(palette.primaryAccent.copy(alpha = 0.14f + 0.18f * progress)),
           )
         }
@@ -440,7 +442,7 @@ private fun SlideToDoneGlassTrack(
           modifier = Modifier.align(Alignment.Center).alpha((1f - progress * 1.4f).coerceIn(0f, 1f)),
         )
 
-        // Draggable Glowing Thumb
+        // Draggable Thumb
         Box(
           modifier =
             Modifier.offset { IntOffset(animatedOffsetPx.roundToInt(), 0) }
@@ -448,16 +450,16 @@ private fun SlideToDoneGlassTrack(
               .then(
                 if (!palette.isMonochrome) {
                   Modifier.shadow(
-                    elevation = 12.dp,
-                    shape = CircleShape,
-                    ambientColor = palette.primaryAccent.copy(alpha = 0.55f),
-                    spotColor = palette.primaryAccent.copy(alpha = 0.55f),
+                    elevation = 4.dp,
+                    shape = RoundedCornerShape(8.dp),
+                    ambientColor = palette.primaryAccent.copy(alpha = 0.35f),
+                    spotColor = palette.primaryAccent.copy(alpha = 0.35f),
                   )
                 } else {
                   Modifier
                 }
               )
-              .clip(CircleShape)
+              .clip(RoundedCornerShape(8.dp))
               .background(palette.primaryAccent)
               .pointerInput(maxTravelPx) {
                 detectHorizontalDragGestures(

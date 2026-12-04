@@ -1,5 +1,7 @@
 package com.example.ui.setup
 
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -31,6 +33,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -129,7 +132,7 @@ fun OnboardingScreen(
           ) {
             GlassSurface(
               level = GlassLevel.CARD,
-              shape = RoundedCornerShape(32.dp),
+              shape = RoundedCornerShape(12.dp),
               tintOverlay = palette.primaryAccent,
               accentBorder = palette.primaryAccent.copy(alpha = 0.40f),
               modifier = Modifier.size(164.dp),
@@ -196,11 +199,17 @@ fun OnboardingScreen(
           ) {
             repeat(ONBOARDING_PAGES.size) { idx ->
               val active = pagerState.currentPage == idx
+              val indicatorWidth by
+                animateDpAsState(
+                  targetValue = if (active) 26.dp else 8.dp,
+                  animationSpec = tween(220),
+                  label = "onboarding_indicator_width",
+                )
               Box(
                 modifier =
-                  Modifier.height(8.dp)
-                    .width(if (active) 26.dp else 8.dp)
-                    .clip(CircleShape)
+                  Modifier.height(6.dp)
+                    .width(indicatorWidth)
+                    .clip(RoundedCornerShape(3.dp))
                     .background(
                       if (active) palette.primaryAccent
                       else palette.textSecondary.copy(alpha = 0.28f)

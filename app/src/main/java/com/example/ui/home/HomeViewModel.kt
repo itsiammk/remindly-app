@@ -58,6 +58,8 @@ sealed interface HomeEvent {
     val previousState: Reminder,
     val movedDateTimeFormatted: String,
   ) : HomeEvent
+
+  data class BulkAdded(val count: Int) : HomeEvent
 }
 
 class HomeViewModel(
@@ -77,6 +79,12 @@ class HomeViewModel(
     while (true) {
       emit(System.currentTimeMillis())
       delay(30_000L)
+    }
+  }
+
+  init {
+    viewModelScope.launch {
+      reminderRepository.rolloverPassedRecurringReminders()
     }
   }
 
@@ -177,6 +185,9 @@ class HomeViewModel(
 
   fun refreshNow() {
     refreshTrigger.value = System.currentTimeMillis()
+    viewModelScope.launch {
+      reminderRepository.rolloverPassedRecurringReminders()
+    }
   }
 
   fun markDone(reminder: Reminder) {
@@ -242,6 +253,11 @@ class HomeViewModel(
 
   fun undoOccurrenceOverride(previousState: Reminder) {
     viewModelScope.launch { reminderRepository.restorePreviousOccurrenceState(previousState) }
+  }
+
+  fun notifyBulkAdded(count: Int) {
+    if (count <= 0) return
+    viewModelScope.launch { _events.emit(HomeEvent.BulkAdded(count)) }
   }
 
   companion object {
