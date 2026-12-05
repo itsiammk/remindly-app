@@ -18,6 +18,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -38,6 +39,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -55,6 +60,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -64,10 +70,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathMeasure
 import androidx.compose.ui.graphics.Shape
@@ -83,6 +92,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
@@ -232,7 +242,7 @@ fun GlassSurface(
 
   val scale by
     animateFloatAsState(
-      targetValue = if (onClick != null && isPressed && !perf.reducedMotion) 0.982f else 1f,
+      targetValue = if (onClick != null && isPressed && !perf.reducedMotion) RemindlyTokens.Motion.PRESS_SCALE else 1f,
       animationSpec = spring(dampingRatio = 0.80f, stiffness = Spring.StiffnessMedium),
       label = "glass_press_scale",
     )
@@ -400,31 +410,52 @@ fun GlassPillButton(
   val haptic = LocalHapticFeedback.current
   val interactionSource = remember { MutableInteractionSource() }
   val isPressed by interactionSource.collectIsPressedAsState()
-  val btnShape = RoundedCornerShape(12.dp)
+  val btnShape = RoundedCornerShape(RemindlyTokens.Radius.sm)
 
   val scale by
     animateFloatAsState(
-      targetValue = if (enabled && isPressed && !perf.reducedMotion) 0.968f else 1f,
+      targetValue = if (enabled && isPressed && !perf.reducedMotion) RemindlyTokens.Motion.PRESS_SCALE else 1f,
       animationSpec = spring(dampingRatio = 0.78f, stiffness = Spring.StiffnessMedium),
       label = "pill_scale",
     )
 
-  val targetBgColor =
-    when {
-      !enabled && isPrimary -> palette.primaryAccent.copy(alpha = 0.35f)
-      isPrimary -> palette.primaryAccent
-      else -> palette.cardSolidFallback
-    }
+  val colorSpec = tween<Color>(if (perf.reducedMotion) 0 else 160)
+  val gradStart by
+    animateColorAsState(
+      targetValue =
+        when {
+          !enabled && isPrimary -> palette.disabledContainer
+          isPrimary -> palette.accentGradientStart
+          else -> palette.cardSolidFallback
+        },
+      animationSpec = colorSpec,
+      label = "btn_bg_start",
+    )
+  val gradEnd by
+    animateColorAsState(
+      targetValue =
+        when {
+          !enabled && isPrimary -> palette.disabledContainer
+          isPrimary -> palette.accentGradientEnd
+          else -> palette.cardSolidFallback
+        },
+      animationSpec = colorSpec,
+      label = "btn_bg_end",
+    )
   val targetContentColor =
     when {
-      !enabled && isPrimary -> palette.onPrimaryAccent.copy(alpha = 0.7f)
-      isPrimary -> palette.onPrimaryAccent
+      !enabled -> palette.textDisabled
+      isPrimary -> palette.onAccentGradient
       else -> palette.textPrimary
     }
-
-  val colorSpec = tween<Color>(if (perf.reducedMotion) 0 else 160)
-  val bgColor by animateColorAsState(targetBgColor, colorSpec, label = "btn_bg")
   val contentColor by animateColorAsState(targetContentColor, colorSpec, label = "btn_fg")
+
+  val borderColor =
+    when {
+      !enabled && isPrimary -> palette.glassBorderBottom
+      !isPrimary -> palette.glassBorderBottom
+      else -> Color.Transparent
+    }
 
   Box(
     modifier =
@@ -435,11 +466,11 @@ fun GlassPillButton(
           scaleY = scale
         }
         .clip(btnShape)
-        .background(bgColor)
+        .background(Brush.linearGradient(listOf(gradStart, gradEnd)))
         .then(
-          if (!isPrimary) {
+          if (borderColor != Color.Transparent) {
             Modifier.border(
-              BorderStroke(1.dp, palette.glassBorderBottom),
+              BorderStroke(1.dp, borderColor),
               btnShape,
             )
           } else {
@@ -475,6 +506,8 @@ fun GlassPillButton(
         text = text,
         style = MaterialTheme.typography.labelLarge,
         color = contentColor,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
       )
     }
   }
@@ -490,11 +523,14 @@ fun GlassChip(
 ) {
   val palette = LocalRemindlyPalette.current
   val chipShape = RoundedCornerShape(RemindlyTokens.Radius.chip)
+  val accentColor = if (selected) palette.primaryAccent else null
+  val borderColor =
+    if (selected) palette.accentGradientEnd.copy(alpha = 0.72f) else null
   GlassSurface(
     level = if (selected) GlassLevel.BAR else GlassLevel.CARD,
     shape = chipShape,
-    tintOverlay = if (selected) palette.primaryAccent else null,
-    accentBorder = if (selected) palette.primaryAccent.copy(alpha = 0.65f) else null,
+    tintOverlay = accentColor,
+    accentBorder = borderColor,
     onClick = if (enabled) onClick else null,
     modifier = modifier.minimumInteractiveComponentSize(),
   ) {
@@ -505,6 +541,68 @@ fun GlassChip(
       content = content,
     )
   }
+}
+
+/**
+ * Horizontal chip LazyRow with right-edge alpha fade, snap-fling behavior,
+ * and automatic scrolling so the active chip is never clipped at either viewport edge.
+ */
+@Composable
+fun FadingSnapChipLazyRow(
+  selectedIndex: Int,
+  modifier: Modifier = Modifier,
+  listState: LazyListState = rememberLazyListState(),
+  contentPadding: PaddingValues = PaddingValues(start = 0.dp, end = 24.dp),
+  horizontalArrangement: Arrangement.Horizontal = Arrangement.spacedBy(8.dp),
+  content: LazyListScope.() -> Unit,
+) {
+  val snapBehavior = rememberSnapFlingBehavior(lazyListState = listState)
+
+  LaunchedEffect(selectedIndex) {
+    if (selectedIndex >= 0) {
+      val layoutInfo = listState.layoutInfo
+      val visible = layoutInfo.visibleItemsInfo.firstOrNull { it.index == selectedIndex }
+      val viewportStart = layoutInfo.viewportStartOffset
+      val viewportEnd = layoutInfo.viewportEndOffset - layoutInfo.afterContentPadding
+      val isCompletelyVisible =
+        visible != null &&
+          visible.offset >= viewportStart &&
+          (visible.offset + visible.size) <= viewportEnd
+      if (!isCompletelyVisible) {
+        val scrollOffset = if (selectedIndex == 0) 0 else -32
+        listState.animateScrollToItem(selectedIndex, scrollOffset)
+      }
+    }
+  }
+
+  LazyRow(
+    state = listState,
+    flingBehavior = snapBehavior,
+    contentPadding = contentPadding,
+    horizontalArrangement = horizontalArrangement,
+    modifier =
+      modifier
+        .fillMaxWidth()
+        .graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
+        .drawWithContent {
+          drawContent()
+          if (listState.canScrollForward) {
+            val fadePx = 28.dp.toPx().coerceAtMost(size.width * 0.25f)
+            if (fadePx > 1f) {
+              drawRect(
+                brush =
+                  Brush.horizontalGradient(
+                    colors = listOf(Color.Black, Color.Transparent),
+                    startX = size.width - fadePx,
+                    endX = size.width,
+                  ),
+                blendMode = BlendMode.DstIn,
+              )
+            }
+          }
+        },
+    content = content,
+  )
 }
 
 @Composable
@@ -795,18 +893,21 @@ fun FloatingGlassBottomBar(
       else -> palette.primaryAccent
     }
   val targetUnselectedFg =
-    if (isScrolledDark) Color(0xFFA1A1AA) else palette.textSecondary
-  val targetAddBg =
+    if (isScrolledDark) Color(0xFFB3B9CF) else palette.textSecondary
+  val targetAddStart =
     when {
-      isScrolledDark && palette.isDark && !palette.isMonochrome -> palette.primaryAccent
-      isScrolledDark -> Color(0xFFFAFAFA)
-      else -> palette.primaryAccent
+      palette.isMonochrome && isScrolledDark -> Color(0xFFFAFAFA)
+      else -> palette.accentGradientStart
+    }
+  val targetAddEnd =
+    when {
+      palette.isMonochrome && isScrolledDark -> Color(0xFFFAFAFA)
+      else -> palette.accentGradientEnd
     }
   val targetAddFg =
     when {
-      isScrolledDark && palette.isDark && !palette.isMonochrome -> palette.onPrimaryAccent
-      isScrolledDark -> Color(0xFF09090B)
-      else -> palette.onPrimaryAccent
+      palette.isMonochrome && isScrolledDark -> Color(0xFF09090B)
+      else -> palette.onAccentGradient
     }
 
   val barBg by animateColorAsState(targetBarBg, colorSpec, label = "navbar_bg")
@@ -815,7 +916,8 @@ fun FloatingGlassBottomBar(
   val activeBorder by animateColorAsState(targetSelectedBorder, colorSpec, label = "navbar_active_border")
   val selectedFg by animateColorAsState(targetSelectedFg, colorSpec, label = "navbar_selected_fg")
   val unselectedFg by animateColorAsState(targetUnselectedFg, colorSpec, label = "navbar_unselected_fg")
-  val addBg by animateColorAsState(targetAddBg, colorSpec, label = "navbar_add_bg")
+  val addBgStart by animateColorAsState(targetAddStart, colorSpec, label = "navbar_add_bg_start")
+  val addBgEnd by animateColorAsState(targetAddEnd, colorSpec, label = "navbar_add_bg_end")
   val addFg by animateColorAsState(targetAddFg, colorSpec, label = "navbar_add_fg")
 
   val barScale by
@@ -918,13 +1020,13 @@ fun FloatingGlassBottomBar(
 
         Spacer(modifier = Modifier.width(6.dp))
 
-        // Center + Add menu button (Add one / Bulk add)
+        // Center + Add menu button (Add one / Bulk add / Import contacts) with signature gradient
         Box {
           Box(
             modifier =
               Modifier.size(48.dp)
                 .clip(itemShape)
-                .background(addBg)
+                .background(Brush.linearGradient(listOf(addBgStart, addBgEnd)))
                 .clickable {
                   haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                   if (onAddBulkClick != null || onImportContactsClick != null) {

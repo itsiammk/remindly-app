@@ -5,6 +5,7 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
@@ -27,6 +28,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
@@ -34,11 +36,13 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -110,12 +114,14 @@ import com.example.domain.time.IstTime
 import com.example.domain.time.RecurrenceCalculator
 import com.example.ui.components.IstDatePickerDialog
 import com.example.ui.components.IstTimePickerDialog
+import com.example.ui.components.ReminderAvatar
 import com.example.ui.components.ReminderCard
 import com.example.ui.components.SendWishBottomSheet
 import com.example.ui.components.categoryIcon
 import com.example.ui.components.categoryStyle
 import com.example.ui.localization.LocalStrings
 import com.example.ui.theme.AmbientOrbBackground
+import com.example.ui.theme.FadingSnapChipLazyRow
 import com.example.ui.theme.GlassIconButton
 import com.example.ui.theme.GlassLevel
 import com.example.ui.theme.GlassPillButton
@@ -125,7 +131,6 @@ import com.example.ui.theme.LocalVisualPerformance
 import com.example.ui.theme.RemindlyTokens
 import com.example.ui.theme.SkeletonReminderPlaceholder
 import com.example.ui.theme.tabular
-import kotlin.math.cos
 import kotlin.math.sin
 import kotlinx.coroutines.flow.distinctUntilChanged
 
@@ -160,6 +165,7 @@ fun HomeScreen(
   var moveTimeTarget by remember { mutableStateOf<Pair<Reminder, IstDate>?>(null) }
   var deleteConfirmTargets by remember { mutableStateOf<List<Reminder>?>(null) }
   var wishTarget by remember { mutableStateOf<Reminder?>(null) }
+  var wishAllTargets by remember { mutableStateOf<List<Reminder>?>(null) }
   var selectedIds by remember { mutableStateOf<Set<Long>>(emptySet()) }
 
   val isSelectionMode = selectedIds.isNotEmpty()
@@ -194,16 +200,6 @@ fun HomeScreen(
   }
 
   val readyState = state as? HomeUiState.Ready
-
-  // Always keep selected category chip scrolled into full view
-  LaunchedEffect(readyState?.selectedCategory) {
-    val selectedCat = readyState?.selectedCategory
-    val targetIdx =
-      if (selectedCat == null) 0 else ReminderCategory.entries.indexOf(selectedCat) + 1
-    if (targetIdx >= 0) {
-      filterChipRowState.animateScrollToItem(targetIdx)
-    }
-  }
 
   LaunchedEffect(Unit) {
     viewModel.events.collect { event ->
@@ -302,13 +298,15 @@ fun HomeScreen(
       val allReadyItems =
         remember(ready?.sections) { ready?.sections?.flatMap { it.items }.orEmpty() }
 
-      val todayBirthdayHero =
+      val todayBirthdays =
         remember(ready?.sections) {
           ready?.sections
             ?.firstOrNull { it.bucket == ReminderBucket.TODAY }
             ?.items
-            ?.firstOrNull { it.category == ReminderCategory.BIRTHDAY && it.isActive && !it.isCompleted }
+            ?.filter { it.category == ReminderCategory.BIRTHDAY && it.isActive && !it.isCompleted }
+            .orEmpty()
         }
+      val todayBirthdayHero = todayBirthdays.firstOrNull()
 
       val nextUpHero =
         remember(ready?.sections) {
@@ -434,13 +432,34 @@ fun HomeScreen(
               horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
               Box {
-                GlassIconButton(
-                  icon = Icons.AutoMirrored.Rounded.Sort,
-                  contentDescription = stringResource(R.string.sort_label),
-                  size = 42.dp,
+                val filterActive = ready?.selectedCategory != null || ready?.sortOption != ReminderSortOption.SOONEST
+                GlassSurface(
+                  level = if (filterActive) GlassLevel.BAR else GlassLevel.CARD,
+                  shape = RoundedCornerShape(RemindlyTokens.Radius.sm),
+                  tintOverlay = if (filterActive) palette.primaryAccent else null,
+                  accentBorder = if (filterActive) palette.primaryAccent.copy(alpha = 0.55f) else null,
                   onClick = { showSortMenu = true },
-                  modifier = Modifier.testTag("sort_button"),
-                )
+                  modifier = Modifier.heightIn(min = 42.dp).testTag("sort_button"),
+                ) {
+                  Row(
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                  ) {
+                    Icon(
+                      imageVector = Icons.AutoMirrored.Rounded.Sort,
+                      contentDescription = null,
+                      tint = if (filterActive) palette.primaryAccent else palette.textPrimary,
+                      modifier = Modifier.size(16.dp),
+                    )
+                    Text(
+                      text = strings.sortAndFilterLabel,
+                      style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                      color = if (filterActive) palette.primaryAccent else palette.textPrimary,
+                      maxLines = 1,
+                    )
+                  }
+                }
 
                 DropdownMenu(
                   expanded = showSortMenu,
@@ -463,6 +482,15 @@ fun HomeScreen(
                       },
                       onClick = {
                         viewModel.onSortOptionSelected(option)
+                        showSortMenu = false
+                      },
+                    )
+                  }
+                  if (ready?.selectedCategory != null || !ready?.searchQuery.isNullOrEmpty()) {
+                    DropdownMenuItem(
+                      text = { Text(strings.clearFilters, color = palette.primaryAccent) },
+                      onClick = {
+                        viewModel.clearFilters()
                         showSortMenu = false
                       },
                     )
@@ -545,11 +573,14 @@ fun HomeScreen(
           }
         }
 
-        // Scrollable Category Filter Pills with peek & automatic scroll into full view
+        // Scrollable Category Filter Pills with right-edge fade, snap, & auto-scroll into full view
         if (ready != null && (ready.totalCount > 0 || ready.selectedCategory != null)) {
           val categories = remember { ReminderCategory.entries }
-          LazyRow(
-            state = filterChipRowState,
+          val selectedChipIdx =
+            if (ready.selectedCategory == null) 0 else categories.indexOf(ready.selectedCategory) + 1
+          FadingSnapChipLazyRow(
+            selectedIndex = selectedChipIdx,
+            listState = filterChipRowState,
             modifier = Modifier.fillMaxWidth().padding(vertical = RemindlyTokens.Spacing.xs),
             contentPadding =
               PaddingValues(start = RemindlyTokens.Spacing.xl, end = RemindlyTokens.Spacing.xxxl),
@@ -636,11 +667,12 @@ fun HomeScreen(
 
               val listSections =
                 remember(uiState.sections, showHero, activeHero?.id) {
-                  if (!showHero || activeHero == null) {
+                  if (!showHero) {
                     uiState.sections
                   } else {
+                    val heroId = activeHero.id
                     uiState.sections.mapNotNull { section ->
-                      val filteredItems = section.items.filterNot { it.id == activeHero.id }
+                      val filteredItems = section.items.filterNot { it.id == heroId }
                       if (filteredItems.isEmpty()) null else section.copy(items = filteredItems)
                     }
                   }
@@ -664,12 +696,14 @@ fun HomeScreen(
                     val perf = LocalVisualPerformance.current
                     TodayBirthdayHeroCard(
                       reminder = todayBirthdayHero,
+                      todayCount = todayBirthdays.size,
                       playConfetti =
                         uiState.shouldPlayDailyConfetti &&
                           !perf.reducedMotion &&
                           !perf.lowPowerVisuals,
                       onConfettiFinished = { viewModel.markConfettiShownToday(todayEpochDay) },
                       onSendWish = { wishTarget = todayBirthdayHero },
+                      onWishAll = { wishAllTargets = todayBirthdays },
                       onMarkWished = { viewModel.markDone(todayBirthdayHero) },
                       onClick = { onEditReminder(todayBirthdayHero.id) },
                     )
@@ -806,7 +840,7 @@ fun HomeScreen(
       // Snackbar positioned clearly above the floating glass bottom bar
       SnackbarHost(
         hostState = snackbarHostState,
-        modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 94.dp, start = 16.dp, end = 16.dp),
+        modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = RemindlyTokens.Spacing.bottomNavClearance, start = 16.dp, end = 16.dp),
       )
     }
   }
@@ -899,14 +933,104 @@ fun HomeScreen(
       onDismiss = { wishTarget = null },
     )
   }
+
+  val batchWishList = wishAllTargets
+  if (!batchWishList.isNullOrEmpty()) {
+    Dialog(onDismissRequest = { wishAllTargets = null }) {
+      GlassSurface(
+        level = GlassLevel.DIALOG,
+        shape = RoundedCornerShape(RemindlyTokens.Radius.lg),
+        modifier = Modifier.testTag("wish_all_dialog"),
+      ) {
+        Column(
+          modifier = Modifier.fillMaxWidth().padding(20.dp),
+          verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+          Text(
+            text = strings.wishAllDialogTitle,
+            style = MaterialTheme.typography.titleLarge,
+            color = palette.textPrimary,
+          )
+          batchWishList.forEach { person ->
+            val personWished = RecurrenceCalculator.isWishedForCurrentOccurrence(person)
+            GlassSurface(
+              level = GlassLevel.CARD,
+              shape = RoundedCornerShape(RemindlyTokens.Radius.sm),
+              onClick = {
+                wishAllTargets = null
+                wishTarget = person
+              },
+              modifier = Modifier.fillMaxWidth().testTag("wish_all_item_${person.id}"),
+            ) {
+              Row(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+              ) {
+                ReminderAvatar(
+                  title = person.title,
+                  category = person.category,
+                  isWished = personWished,
+                  size = 34.dp,
+                )
+                Column(modifier = Modifier.weight(1f)) {
+                  Text(
+                    text = person.title,
+                    style = MaterialTheme.typography.titleMedium,
+                    color = palette.textPrimary,
+                  )
+                  val m = RecurrenceCalculator.milestoneLabel(person)
+                  if (m != null) {
+                    Text(
+                      text = m,
+                      style = MaterialTheme.typography.labelSmall,
+                      color = palette.primaryAccent,
+                    )
+                  }
+                }
+                Text(
+                  text = strings.sendWish,
+                  style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                  color = palette.primaryAccent,
+                )
+              }
+            }
+          }
+          Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+          ) {
+            GlassPillButton(
+              text = strings.cancel,
+              isPrimary = false,
+              onClick = { wishAllTargets = null },
+              modifier = Modifier.weight(1f),
+            )
+            GlassPillButton(
+              text = strings.wished,
+              icon = Icons.Rounded.Check,
+              isPrimary = true,
+              onClick = {
+                batchWishList.forEach { viewModel.markDone(it) }
+                wishAllTargets = null
+              },
+              modifier = Modifier.weight(1f).testTag("wish_all_mark_all_button"),
+            )
+          }
+        }
+      }
+    }
+  }
 }
 
 @Composable
 private fun TodayBirthdayHeroCard(
   reminder: Reminder,
+  todayCount: Int,
   playConfetti: Boolean,
   onConfettiFinished: () -> Unit,
   onSendWish: () -> Unit,
+  onWishAll: () -> Unit,
   onMarkWished: () -> Unit,
   onClick: () -> Unit,
 ) {
@@ -921,34 +1045,46 @@ private fun TodayBirthdayHeroCard(
       confettiProgress.snapTo(0f)
       confettiProgress.animateTo(
         targetValue = 1f,
-        animationSpec = tween(durationMillis = 1900, easing = LinearEasing),
+        animationSpec = tween(durationMillis = RemindlyTokens.Motion.confettiMs, easing = LinearEasing),
       )
       onConfettiFinished()
     }
   }
 
   val gradientBrush =
-    remember(palette.primaryAccent, palette.secondaryOrb, palette.isDark) {
+    remember(palette.accentGradientStart, palette.accentGradientEnd, palette.cardSolidFallback, palette.isDark) {
       Brush.linearGradient(
         colors =
           listOf(
-            palette.primaryAccent.copy(alpha = if (palette.isDark) 0.28f else 0.16f),
-            palette.secondaryOrb.copy(alpha = if (palette.isDark) 0.22f else 0.14f),
+            palette.accentGradientStart.copy(alpha = if (palette.isDark) 0.24f else 0.16f),
+            palette.accentGradientEnd.copy(alpha = if (palette.isDark) 0.18f else 0.14f),
           ),
       )
     }
 
+  val borderBrush =
+    remember(palette.accentGradientStart, palette.accentGradientEnd) {
+      Brush.linearGradient(
+        listOf(
+          palette.accentGradientStart.copy(alpha = 0.70f),
+          palette.accentGradientEnd.copy(alpha = 0.60f),
+        ),
+      )
+    }
+
   val confettiParticles = remember {
-    listOf(
-      Triple(0.12f, 0.7f, Color(0xFFA78BFA)),
-      Triple(0.24f, 1.0f, Color(0xFFF472B6)),
-      Triple(0.38f, 0.85f, Color(0xFF38BDF8)),
-      Triple(0.54f, 1.1f, Color(0xFFFBBF24)),
-      Triple(0.68f, 0.75f, Color(0xFF34D399)),
-      Triple(0.82f, 0.95f, Color(0xFFC084FC)),
-      Triple(0.91f, 0.8f, Color(0xFFF472B6)),
-      Triple(0.31f, 0.65f, Color(0xFF60A5FA)),
-    )
+    RemindlyTokens.ColorTokens.ConfettiPalette.let { pal ->
+      listOf(
+        Triple(0.12f, 0.7f, pal[0]),
+        Triple(0.24f, 1.0f, pal[1]),
+        Triple(0.38f, 0.85f, pal[2]),
+        Triple(0.54f, 1.1f, pal[3]),
+        Triple(0.68f, 0.75f, pal[4]),
+        Triple(0.82f, 0.95f, pal[0]),
+        Triple(0.91f, 0.8f, pal[1]),
+        Triple(0.31f, 0.65f, pal[2]),
+      )
+    }
   }
 
   val shape = RoundedCornerShape(RemindlyTokens.Radius.hero)
@@ -958,8 +1094,9 @@ private fun TodayBirthdayHeroCard(
         .fillMaxWidth()
         .padding(bottom = RemindlyTokens.Spacing.xs)
         .clip(shape)
+        .background(palette.cardSolidFallback)
         .background(gradientBrush)
-        .border(1.2.dp, palette.primaryAccent.copy(alpha = 0.45f), shape)
+        .border(1.3.dp, borderBrush, shape)
         .clickable(onClick = onClick)
         .testTag("hero_today_birthday_card"),
   ) {
@@ -1013,13 +1150,13 @@ private fun TodayBirthdayHeroCard(
               Modifier
                 .clip(RoundedCornerShape(RemindlyTokens.Radius.chip))
                 .background(palette.primarySoft)
-                .border(1.dp, palette.primaryAccent.copy(alpha = 0.35f), RoundedCornerShape(RemindlyTokens.Radius.chip))
+                .border(1.dp, palette.primaryAccent.copy(alpha = 0.42f), RoundedCornerShape(RemindlyTokens.Radius.chip))
                 .padding(horizontal = 10.dp, vertical = 4.dp),
           ) {
             Text(
               text = milestone,
               style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-              color = palette.primaryAccent,
+              color = palette.onPrimarySoft,
             )
           }
         }
@@ -1027,7 +1164,7 @@ private fun TodayBirthdayHeroCard(
 
       Text(
         text = reminder.title,
-        style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
+        style = MaterialTheme.typography.displaySmall.copy(fontWeight = FontWeight.Bold),
         color = palette.textPrimary,
         softWrap = true,
         maxLines = Int.MAX_VALUE,
@@ -1043,17 +1180,27 @@ private fun TodayBirthdayHeroCard(
           icon = Icons.Outlined.CardGiftcard,
           isPrimary = true,
           onClick = onSendWish,
-          contentPadding = PaddingValues(horizontal = 18.dp, vertical = 12.dp),
+          contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
           modifier = Modifier.testTag("hero_send_wish_button"),
         )
-        GlassPillButton(
-          text = if (isWished) "${strings.wished} ✓" else strings.wished,
-          icon = Icons.Rounded.Check,
-          isPrimary = false,
-          onClick = onMarkWished,
-          contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
-          modifier = Modifier.testTag("hero_mark_wished_button"),
-        )
+        if (todayCount > 1) {
+          GlassPillButton(
+            text = strings.wishAllCount(todayCount),
+            isPrimary = false,
+            onClick = onWishAll,
+            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
+            modifier = Modifier.testTag("hero_wish_all_button"),
+          )
+        } else {
+          GlassPillButton(
+            text = if (isWished) "${strings.wished} ✓" else strings.wished,
+            icon = Icons.Rounded.Check,
+            isPrimary = false,
+            onClick = onMarkWished,
+            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
+            modifier = Modifier.testTag("hero_mark_wished_button"),
+          )
+        }
       }
     }
   }
@@ -1066,6 +1213,7 @@ private fun HeroNextUpCard(
   onClick: () -> Unit,
 ) {
   val palette = LocalRemindlyPalette.current
+  val perf = LocalVisualPerformance.current
   val strings = LocalStrings.current
   val style = categoryStyle(reminder.category)
   val todayDate = remember(nowMillis) { IstDate.today(nowMillis) }
@@ -1073,19 +1221,43 @@ private fun HeroNextUpCard(
   val occDate = occDateObj.formatCompactWithWeekday(referenceYear = todayDate.year)
   val occTime = IstTime.fromEpochMillis(reminder.nextOccurrenceEpochMillis).format12Hour()
   val daysDelta = RecurrenceCalculator.daysUntilReminder(reminder, nowMillis).coerceAtLeast(0)
-  val pillLabel = RecurrenceCalculator.compactDaysPillLabel(reminder, nowMillis)
-  val ringFraction =
+
+  // 30-day countdown window
+  val targetRingFraction =
     when {
       daysDelta == 0 -> 1f
-      daysDelta >= 365 -> 0.06f
-      else -> ((365f - daysDelta.toFloat()) / 365f).coerceIn(0.08f, 1f)
+      daysDelta >= 30 -> 0.08f
+      else -> ((30f - daysDelta.toFloat()) / 30f).coerceIn(0.10f, 1f)
     }
 
+  val animatedProgress = remember(reminder.id) { Animatable(0f) }
+  LaunchedEffect(reminder.id, targetRingFraction, perf.reducedMotion) {
+    if (perf.reducedMotion) {
+      animatedProgress.snapTo(targetRingFraction)
+    } else {
+      animatedProgress.snapTo(0f)
+      animatedProgress.animateTo(
+        targetValue = targetRingFraction,
+        animationSpec =
+          tween(
+            durationMillis = RemindlyTokens.Motion.RING_DURATION_MS,
+            easing = FastOutSlowInEasing,
+          ),
+      )
+    }
+  }
+
+  val ringBrush =
+    remember(palette.accentGradientStart, palette.accentGradientEnd) {
+      Brush.linearGradient(listOf(palette.accentGradientStart, palette.accentGradientEnd))
+    }
+
+  val cardShape = RoundedCornerShape(RemindlyTokens.Radius.card)
   GlassSurface(
     level = GlassLevel.BAR,
-    shape = RoundedCornerShape(RemindlyTokens.Radius.card),
+    shape = cardShape,
     tintOverlay = palette.primaryAccent,
-    accentBorder = palette.primaryAccent.copy(alpha = 0.40f),
+    accentBorder = palette.accentGradientStart.copy(alpha = 0.55f),
     onClick = onClick,
     modifier =
       Modifier
@@ -1098,17 +1270,17 @@ private fun HeroNextUpCard(
       verticalAlignment = Alignment.CenterVertically,
       horizontalArrangement = Arrangement.spacedBy(RemindlyTokens.Spacing.md),
     ) {
-      // Circular Countdown Progress Ring
+      // Circular Countdown Progress Ring (30-day window, 400ms sweep, gradient stroke)
       Box(
-        modifier = Modifier.size(62.dp),
+        modifier = Modifier.size(70.dp),
         contentAlignment = Alignment.Center,
       ) {
         Canvas(modifier = Modifier.fillMaxSize()) {
-          val strokeWidth = 5.dp.toPx()
+          val strokeWidth = 5.5.dp.toPx()
           val inset = strokeWidth / 2f
           val arcSize = Size(size.width - strokeWidth, size.height - strokeWidth)
           drawArc(
-            color = palette.primaryAccent.copy(alpha = 0.18f),
+            color = palette.primaryAccent.copy(alpha = 0.16f),
             startAngle = -90f,
             sweepAngle = 360f,
             useCenter = false,
@@ -1117,26 +1289,38 @@ private fun HeroNextUpCard(
             style = Stroke(width = strokeWidth, cap = StrokeCap.Round),
           )
           drawArc(
-            color = palette.primaryAccent,
+            brush = ringBrush,
             startAngle = -90f,
-            sweepAngle = 360f * ringFraction,
+            sweepAngle = 360f * animatedProgress.value,
             useCenter = false,
             topLeft = Offset(inset, inset),
             size = arcSize,
             style = Stroke(width = strokeWidth, cap = StrokeCap.Round),
           )
         }
-        Text(
-          text =
-            when {
-              daysDelta == 0 -> strings.todayButton
-              daysDelta == 1 -> "1d"
-              else -> pillLabel
-            },
-          style = MaterialTheme.typography.labelMedium.tabular().copy(fontWeight = FontWeight.Bold),
-          color = palette.primaryAccent,
-          maxLines = 1,
-        )
+        if (daysDelta == 0) {
+          Text(
+            text = strings.todayButton,
+            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+            color = palette.primaryAccent,
+            maxLines = 1,
+          )
+        } else {
+          Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(
+              text = daysDelta.toString(),
+              style = MaterialTheme.typography.titleLarge.tabular().copy(fontWeight = FontWeight.Bold),
+              color = palette.textPrimary,
+              maxLines = 1,
+            )
+            Text(
+              text = if (daysDelta == 1) strings.daySingular else strings.daysPlural,
+              style = MaterialTheme.typography.labelSmall,
+              color = palette.textSecondary,
+              maxLines = 1,
+            )
+          }
+        }
       }
 
       Column(
@@ -1293,7 +1477,16 @@ private fun HomeEmptyState(
   val strings = LocalStrings.current
 
   Column(
-    modifier = Modifier.fillMaxSize().padding(horizontal = 32.dp, vertical = 36.dp),
+    modifier =
+      Modifier
+        .fillMaxSize()
+        .verticalScroll(rememberScrollState())
+        .padding(
+          start = 28.dp,
+          end = 28.dp,
+          top = 28.dp,
+          bottom = RemindlyTokens.Spacing.bottomNavClearance,
+        ),
     horizontalAlignment = Alignment.CenterHorizontally,
     verticalArrangement = Arrangement.Center,
   ) {

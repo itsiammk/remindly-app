@@ -3,6 +3,7 @@ package com.example.ui.theme
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import com.example.domain.model.AccentPalette
@@ -19,10 +20,15 @@ data class RemindlyVisualPalette(
   val orbTertiary: Color,
   val primaryAccent: Color,
   val onPrimaryAccent: Color,
+  val accentGradientStart: Color,
+  val accentGradientEnd: Color,
+  val onAccentGradient: Color,
   val primarySoft: Color,
   val onPrimarySoft: Color,
   val textPrimary: Color,
   val textSecondary: Color,
+  val textDisabled: Color,
+  val disabledContainer: Color,
   val cardGlassBase: Color,
   val barGlassBase: Color,
   val dialogGlassBase: Color,
@@ -47,24 +53,27 @@ data class RemindlyVisualPalette(
 
   val sheetFill: Color
     get() = barSolidFallback
+
+  val accentBrush: Brush
+    get() = Brush.linearGradient(listOf(accentGradientStart, accentGradientEnd))
 }
 
 fun defaultCalendarDotColors(isDark: Boolean): Map<ReminderCategory, Color> =
   if (isDark) {
     mapOf(
-      ReminderCategory.BIRTHDAY to Color(0xFFF472B6),
-      ReminderCategory.ANNIVERSARY to Color(0xFFFB7185),
+      ReminderCategory.BIRTHDAY to Color(0xFFFF7AB6),
+      ReminderCategory.ANNIVERSARY to Color(0xFF8B7CFF),
       ReminderCategory.BILL to Color(0xFFFBBF24),
       ReminderCategory.MEDICINE to Color(0xFF2DD4BF),
-      ReminderCategory.OTHER to Color(0xFF818CF8),
+      ReminderCategory.OTHER to Color(0xFF60A5FA),
     )
   } else {
     mapOf(
       ReminderCategory.BIRTHDAY to Color(0xFFDB2777),
-      ReminderCategory.ANNIVERSARY to Color(0xFFDC2626),
+      ReminderCategory.ANNIVERSARY to Color(0xFF5B45D6),
       ReminderCategory.BILL to Color(0xFFD97706),
       ReminderCategory.MEDICINE to Color(0xFF0D9488),
-      ReminderCategory.OTHER to Color(0xFF4F46E5),
+      ReminderCategory.OTHER to Color(0xFF2563EB),
     )
   }
 
@@ -83,41 +92,47 @@ fun visualPaletteFor(
 ): RemindlyVisualPalette {
   val resolved = resolveThemeMode(mode, systemDark)
   return when (resolved) {
+    // Warm off-white Light Twin (#FAF8F5 canvas + crisp white cards + #5B45D6 accessible accent + shared #8B7CFF -> #FF7AB6 gradient)
     AppThemeMode.MONOCHROME_LIGHT, AppThemeMode.SYSTEM ->
       RemindlyVisualPalette(
         resolvedMode = AppThemeMode.MONOCHROME_LIGHT,
         isDark = false,
-        isMonochrome = true,
-        background = Color(0xFFFAFAFA),
-        orbPrimary = Color(0xFFE4E4E7),
-        orbSecondary = Color(0xFFF4F4F5),
-        orbTertiary = Color(0xFFE4E4E7),
-        primaryAccent = Color(0xFF09090B),
-        onPrimaryAccent = Color(0xFFFAFAFA),
-        primarySoft = Color(0xFFF4F4F5),
-        onPrimarySoft = Color(0xFF09090B),
-        textPrimary = Color(0xFF09090B),
-        textSecondary = Color(0xFF52525B),
-        cardGlassBase = Color(0xFFFFFFFF),
-        barGlassBase = Color(0xFFFFFFFF),
-        dialogGlassBase = Color(0xFFFFFFFF),
-        cardSolidFallback = Color(0xFFFFFFFF),
-        barSolidFallback = Color(0xFFFFFFFF),
-        dialogSolidFallback = Color(0xFFFFFFFF),
-        glassBorderTop = Color(0xFFE4E4E7),
-        glassBorderBottom = Color(0xFFE4E4E7),
+        isMonochrome = false,
+        background = RemindlyTokens.ColorTokens.LightCanvas,
+        orbPrimary = RemindlyTokens.ColorTokens.LightOrbPrimary,
+        orbSecondary = RemindlyTokens.ColorTokens.LightOrbSecondary,
+        orbTertiary = RemindlyTokens.ColorTokens.LightOrbTertiary,
+        primaryAccent = RemindlyTokens.ColorTokens.LightAccent,
+        onPrimaryAccent = RemindlyTokens.ColorTokens.LightOnAccent,
+        accentGradientStart = RemindlyTokens.ColorTokens.AccentGradientStart,
+        accentGradientEnd = RemindlyTokens.ColorTokens.AccentGradientEnd,
+        onAccentGradient = RemindlyTokens.ColorTokens.OnAccentGradient,
+        primarySoft = RemindlyTokens.ColorTokens.LightPrimarySoft,
+        onPrimarySoft = RemindlyTokens.ColorTokens.LightOnPrimarySoft,
+        textPrimary = RemindlyTokens.ColorTokens.LightTextPrimary,
+        textSecondary = RemindlyTokens.ColorTokens.LightTextSecondary,
+        textDisabled = RemindlyTokens.ColorTokens.LightTextDisabled,
+        disabledContainer = RemindlyTokens.ColorTokens.LightDisabledBg,
+        cardGlassBase = RemindlyTokens.ColorTokens.LightCard,
+        barGlassBase = RemindlyTokens.ColorTokens.LightBar,
+        dialogGlassBase = RemindlyTokens.ColorTokens.LightDialog,
+        cardSolidFallback = RemindlyTokens.ColorTokens.LightCard,
+        barSolidFallback = RemindlyTokens.ColorTokens.LightBar,
+        dialogSolidFallback = RemindlyTokens.ColorTokens.LightDialog,
+        glassBorderTop = Color(0xFFE7E2D9),
+        glassBorderBottom = Color(0xFFDAD3C7),
         successColor = Color(0xFF15803D),
         onSuccessColor = Color(0xFFFFFFFF),
-        warningColor = Color(0xFFB45309),
-        dangerColor = Color(0xFFDC2626),
+        warningColor = Color(0xFF9A5000),
+        dangerColor = Color(0xFFC81E38),
         onDangerColor = Color(0xFFFFFFFF),
         categoryTints =
           mapOf(
-            ReminderCategory.BIRTHDAY to (Color(0xFFF4F4F5) to Color(0xFF18181B)),
-            ReminderCategory.ANNIVERSARY to (Color(0xFFF4F4F5) to Color(0xFF18181B)),
-            ReminderCategory.BILL to (Color(0xFFF4F4F5) to Color(0xFF18181B)),
-            ReminderCategory.MEDICINE to (Color(0xFFF4F4F5) to Color(0xFF18181B)),
-            ReminderCategory.OTHER to (Color(0xFFF4F4F5) to Color(0xFF18181B)),
+            ReminderCategory.BIRTHDAY to (Color(0x1AE11D8B) to Color(0xFF831843)),
+            ReminderCategory.ANNIVERSARY to (Color(0x1A5B45D6) to Color(0xFF3730A3)),
+            ReminderCategory.BILL to (Color(0x1AB45309) to Color(0xFF78350F)),
+            ReminderCategory.MEDICINE to (Color(0x1A0F766E) to Color(0xFF115E59)),
+            ReminderCategory.OTHER to (Color(0x1A2563EB) to Color(0xFF1E3A8A)),
           ),
       )
 
@@ -132,17 +147,22 @@ fun visualPaletteFor(
         orbTertiary = Color(0xFF27272A),
         primaryAccent = Color(0xFFFAFAFA),
         onPrimaryAccent = Color(0xFF09090B),
+        accentGradientStart = Color(0xFFE4E4E7),
+        accentGradientEnd = Color(0xFFFAFAFA),
+        onAccentGradient = Color(0xFF09090B),
         primarySoft = Color(0xFF27272A),
         onPrimarySoft = Color(0xFFFAFAFA),
         textPrimary = Color(0xFFFAFAFA),
         textSecondary = Color(0xFFB4B4BD),
+        textDisabled = Color(0xFF9E9EA8),
+        disabledContainer = Color(0xFF1F1F24),
         cardGlassBase = Color(0xFF27272A),
         barGlassBase = Color(0xFF27272A),
         dialogGlassBase = Color(0xFF18181B),
         cardSolidFallback = Color(0xFF111114),
-        barSolidFallback = Color(0xFF141418),
-        dialogSolidFallback = Color(0xFF18181B),
-        glassBorderTop = Color(0xFF323238),
+        barSolidFallback = Color(0xFF16161B),
+        dialogSolidFallback = Color(0xFF1C1C22),
+        glassBorderTop = Color(0xFF36363D),
         glassBorderBottom = Color(0xFF27272A),
         successColor = Color(0xFF4ADE80),
         onSuccessColor = Color(0xFF032312),
@@ -159,29 +179,35 @@ fun visualPaletteFor(
           ),
       )
 
+    // Midnight Glass — signature theme (#070913 base, frosted glass surfaces, #8B7CFF -> #FF7AB6 gradient)
     AppThemeMode.AURORA ->
       RemindlyVisualPalette(
         resolvedMode = AppThemeMode.AURORA,
         isDark = true,
         isMonochrome = false,
-        background = RemindlyTokens.ColorTokens.AuroraBackground,
-        orbPrimary = RemindlyTokens.ColorTokens.AuroraOrbPrimary,
-        orbSecondary = RemindlyTokens.ColorTokens.AuroraOrbSecondary,
-        orbTertiary = RemindlyTokens.ColorTokens.AuroraOrbTertiary,
-        primaryAccent = RemindlyTokens.ColorTokens.AuroraAccent,
-        onPrimaryAccent = RemindlyTokens.ColorTokens.AuroraOnAccent,
-        primarySoft = RemindlyTokens.ColorTokens.AuroraPrimarySoft,
-        onPrimarySoft = RemindlyTokens.ColorTokens.AuroraOnPrimarySoft,
-        textPrimary = RemindlyTokens.ColorTokens.AuroraTextPrimary,
-        textSecondary = RemindlyTokens.ColorTokens.AuroraTextSecondary,
-        cardGlassBase = Color(0xFFE6EBFF),
-        barGlassBase = Color(0xFFE6EBFF),
-        dialogGlassBase = Color(0xFF141B36),
-        cardSolidFallback = RemindlyTokens.ColorTokens.AuroraCardSolid,
-        barSolidFallback = RemindlyTokens.ColorTokens.AuroraBarSolid,
-        dialogSolidFallback = RemindlyTokens.ColorTokens.AuroraDialogSolid,
-        glassBorderTop = Color(0x3DFFFFFF),
-        glassBorderBottom = Color(0x289B87FF),
+        background = RemindlyTokens.ColorTokens.MidnightCanvas,
+        orbPrimary = RemindlyTokens.ColorTokens.MidnightOrbPrimary,
+        orbSecondary = RemindlyTokens.ColorTokens.MidnightOrbSecondary,
+        orbTertiary = RemindlyTokens.ColorTokens.MidnightOrbTertiary,
+        primaryAccent = RemindlyTokens.ColorTokens.MidnightAccent,
+        onPrimaryAccent = RemindlyTokens.ColorTokens.MidnightOnAccent,
+        accentGradientStart = RemindlyTokens.ColorTokens.AccentGradientStart,
+        accentGradientEnd = RemindlyTokens.ColorTokens.AccentGradientEnd,
+        onAccentGradient = RemindlyTokens.ColorTokens.OnAccentGradient,
+        primarySoft = RemindlyTokens.ColorTokens.MidnightPrimarySoft,
+        onPrimarySoft = RemindlyTokens.ColorTokens.MidnightOnPrimarySoft,
+        textPrimary = RemindlyTokens.ColorTokens.MidnightTextPrimary,
+        textSecondary = RemindlyTokens.ColorTokens.MidnightTextSecondary,
+        textDisabled = RemindlyTokens.ColorTokens.MidnightTextDisabled,
+        disabledContainer = RemindlyTokens.ColorTokens.MidnightDisabledBg,
+        cardGlassBase = Color(0xFFCFD8FF),
+        barGlassBase = Color(0xFFCFD8FF),
+        dialogGlassBase = RemindlyTokens.ColorTokens.MidnightDialog,
+        cardSolidFallback = RemindlyTokens.ColorTokens.MidnightCard,
+        barSolidFallback = RemindlyTokens.ColorTokens.MidnightBar,
+        dialogSolidFallback = RemindlyTokens.ColorTokens.MidnightDialog,
+        glassBorderTop = Color(0x33FFFFFF),
+        glassBorderBottom = Color(0x268B7CFF),
         successColor = Color(0xFF34D399),
         onSuccessColor = Color(0xFF042619),
         warningColor = Color(0xFFFBBF24),
@@ -189,11 +215,11 @@ fun visualPaletteFor(
         onDangerColor = Color(0xFF380610),
         categoryTints =
           mapOf(
-            ReminderCategory.BIRTHDAY to (Color(0x2EFF7AC6) to Color(0xFFFFB2DF)),
-            ReminderCategory.ANNIVERSARY to (Color(0x2EA78BFA) to Color(0xFFDDD6FE)),
+            ReminderCategory.BIRTHDAY to (Color(0x2EFF7AB6) to Color(0xFFFFBEDC)),
+            ReminderCategory.ANNIVERSARY to (Color(0x2E8B7CFF) to Color(0xFFE0DBFF)),
             ReminderCategory.BILL to (Color(0x2E38BDF8) to Color(0xFFBAE6FD)),
             ReminderCategory.MEDICINE to (Color(0x2E2DD4BF) to Color(0xFF99F6E4)),
-            ReminderCategory.OTHER to (Color(0x2E818CF8) to Color(0xFFC7D2FE)),
+            ReminderCategory.OTHER to (Color(0x2E60A5FA) to Color(0xFFBFDBFE)),
           ),
       )
 
@@ -208,10 +234,15 @@ fun visualPaletteFor(
         orbTertiary = Color(0xFFB5416C),
         primaryAccent = Color(0xFFFF966B),
         onPrimaryAccent = Color(0xFF2A0C04),
+        accentGradientStart = Color(0xFFFF836B),
+        accentGradientEnd = Color(0xFFFFB37A),
+        onAccentGradient = Color(0xFF260904),
         primarySoft = Color(0xFF381A18),
         onPrimarySoft = Color(0xFFFFE2D4),
         textPrimary = Color(0xFFFFF5F2),
         textSecondary = Color(0xFFDBC2BC),
+        textDisabled = Color(0xFFC2A39C),
+        disabledContainer = Color(0xFF271416),
         cardGlassBase = Color(0xFFFFECE6),
         barGlassBase = Color(0xFFFFECE6),
         dialogGlassBase = Color(0xFF261516),
@@ -246,10 +277,15 @@ fun visualPaletteFor(
         orbTertiary = Color(0xFF059669),
         primaryAccent = Color(0xFF4BE0A8),
         onPrimaryAccent = Color(0xFF022618),
+        accentGradientStart = Color(0xFF34D399),
+        accentGradientEnd = Color(0xFF6EE7B7),
+        onAccentGradient = Color(0xFF022618),
         primarySoft = Color(0xFF103123),
         onPrimarySoft = Color(0xFFD1FAE5),
         textPrimary = Color(0xFFF0FDF6),
         textSecondary = Color(0xFFB2D4C5),
+        textDisabled = Color(0xFF93BBA9),
+        disabledContainer = Color(0xFF10221A),
         cardGlassBase = Color(0xFFE6FFF3),
         barGlassBase = Color(0xFFE6FFF3),
         dialogGlassBase = Color(0xFF0E231A),
@@ -284,10 +320,15 @@ fun visualPaletteFor(
         orbTertiary = Color(0xFF0284C7),
         primaryAccent = Color(0xFF4DD6FA),
         onPrimaryAccent = Color(0xFF042334),
+        accentGradientStart = Color(0xFF38BDF8),
+        accentGradientEnd = Color(0xFF818CF8),
+        onAccentGradient = Color(0xFF041A2C),
         primarySoft = Color(0xFF102942),
         onPrimarySoft = Color(0xFFD8F5FF),
         textPrimary = Color(0xFFF0F8FF),
         textSecondary = Color(0xFFB2CCE0),
+        textDisabled = Color(0xFF93B3CB),
+        disabledContainer = Color(0xFF102034),
         cardGlassBase = Color(0xFFE5F6FF),
         barGlassBase = Color(0xFFE5F6FF),
         dialogGlassBase = Color(0xFF0E1E33),
@@ -322,12 +363,17 @@ fun visualPaletteFor(
         orbTertiary = Color(0xFFF9A8D4),
         primaryAccent = Color(0xFFBE185D),
         onPrimaryAccent = Color(0xFFFFFFFF),
+        accentGradientStart = Color(0xFFDB2777),
+        accentGradientEnd = Color(0xFFF472B6),
+        onAccentGradient = Color(0xFFFFFFFF),
         primarySoft = Color(0xFFFCE7F0),
         onPrimarySoft = Color(0xFF5D0D2E),
         textPrimary = Color(0xFF28111A),
         textSecondary = Color(0xFF543442),
+        textDisabled = Color(0xFF543442),
+        disabledContainer = Color(0xFFF2DFE7),
         cardGlassBase = Color(0xFFFFFFFF),
-        barGlassBase = Color(0xFFFFFFFF),
+        barGlassBase = Color(0xFFFFF8FA),
         dialogGlassBase = Color(0xFFFFFFFF),
         cardSolidFallback = Color(0xFFFFFFFF),
         barSolidFallback = Color(0xFFFFF8FA),
@@ -363,7 +409,7 @@ fun RemindlyVisualPalette.toMaterialColorScheme(): ColorScheme =
       secondaryContainer = cardSolidFallback,
       onSecondaryContainer = textPrimary,
       tertiary = orbSecondary,
-      onTertiary = onPrimaryAccent,
+      onTertiary = onAccentGradient,
       background = background,
       onBackground = textPrimary,
       surface = dialogSolidFallback,
@@ -429,5 +475,5 @@ fun accentSwatchColor(palette: AccentPalette): Color =
     AccentPalette.SAGE -> Color(0xFF10B981)
     AccentPalette.OCEAN -> Color(0xFF38BDF8)
     AccentPalette.TERRACOTTA -> Color(0xFFFF8C61)
-    AccentPalette.LAVENDER -> Color(0xFF9B87FF)
+    AccentPalette.LAVENDER -> Color(0xFF8B7CFF)
   }

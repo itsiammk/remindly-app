@@ -304,21 +304,39 @@ fun CalendarScreen(
             }
 
             if (isWeekCollapsed) {
+              val weekMaps =
+                remember(reminders, selectedDate, preferences.defaultHour, preferences.defaultMinute) {
+                  val start = selectedDate.plusDays(-selectedDate.weekday().ordinal)
+                  (0..6).map { start.plusDays(it) }
+                    .map { it.year to it.month }
+                    .distinct()
+                    .associateWith { (y, m) ->
+                      RecurrenceCalculator.remindersByDayInMonth(
+                        reminders = reminders,
+                        year = y,
+                        month = m,
+                        defaultHour = preferences.defaultHour,
+                        defaultMinute = preferences.defaultMinute,
+                      )
+                    }
+                }
               CalendarWeekStrip(
                 selectedDate = selectedDate,
                 today = todayDate,
                 dotColorsForDate = { date ->
-                  val map =
-                    RecurrenceCalculator.remindersByDayInMonth(
-                      reminders = reminders,
-                      year = date.year,
-                      month = date.month,
-                      defaultHour = preferences.defaultHour,
-                      defaultMinute = preferences.defaultMinute,
-                    )
-                  map[date.day].orEmpty().take(3).map { rem ->
-                    palette.calendarDotColors[rem.category] ?: palette.primaryAccent
-                  }
+                  weekMaps[date.year to date.month]
+                    ?.get(date.day)
+                    .orEmpty()
+                    .take(3)
+                    .map { rem ->
+                      palette.calendarDotColors[rem.category] ?: palette.primaryAccent
+                    }
+                },
+                hasOverflowForDate = { date ->
+                  weekMaps[date.year to date.month]
+                    ?.get(date.day)
+                    .orEmpty()
+                    .size > 3
                 },
                 onDateSelected = { selectedDate = it },
                 modifier = Modifier.testTag("calendar_week_strip"),
@@ -351,6 +369,10 @@ fun CalendarScreen(
                       }
                     }
                   }
+                val overflowDays =
+                  remember(monthMap) {
+                    monthMap.filterValues { it.size > 3 }.keys
+                  }
 
                 IstMonthCalendarGrid(
                   year = y,
@@ -358,6 +380,7 @@ fun CalendarScreen(
                   today = todayDate,
                   selectedDate = selectedDate,
                   dotColorsByDay = dotColorsByDay,
+                  overflowDays = overflowDays,
                   onDaySelected = { day ->
                     selectedDate = IstDate(y, m, day)
                   },

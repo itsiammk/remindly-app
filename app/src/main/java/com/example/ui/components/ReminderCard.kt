@@ -60,6 +60,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -69,6 +70,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.example.domain.model.Reminder
@@ -220,10 +222,12 @@ fun ReminderCard(
   val todayYear = remember(nowMillis) { IstDate.today(nowMillis).year }
   val occurrenceDate = IstDate.fromEpochMillis(reminder.nextOccurrenceEpochMillis)
   val occurrenceTime = IstTime.fromEpochMillis(reminder.nextOccurrenceEpochMillis)
+  val daysDelta = RecurrenceCalculator.daysUntilReminder(reminder, nowMillis)
   val pillLabel = RecurrenceCalculator.compactDaysPillLabel(reminder, nowMillis)
   val milestone = RecurrenceCalculator.milestoneLabel(reminder)
 
-  val isToday = bucket == ReminderBucket.TODAY
+  val isToday = bucket == ReminderBucket.TODAY || daysDelta == 0
+  val isWithinWeek = !isToday && daysDelta in 1..7
   val isMissed = bucket == ReminderBucket.MISSED
   val isPaused = !reminder.isActive
   val isBirthday = reminder.category == ReminderCategory.BIRTHDAY
@@ -254,19 +258,27 @@ fun ReminderCard(
       else -> pillLabel
     }
 
-  val rightPillBg =
+  val rightPillBgBrush =
     when {
-      isMissed -> palette.dangerColor.copy(alpha = 0.16f)
-      isToday -> palette.primarySoft
-      isPaused -> palette.cardGlassBase.copy(alpha = if (palette.isDark) 0.10f else 0.35f)
-      else -> palette.primaryAccent.copy(alpha = if (palette.isDark) 0.10f else 0.08f)
+      isToday -> palette.accentBrush
+      isMissed -> Brush.linearGradient(listOf(palette.dangerColor.copy(alpha = 0.16f), palette.dangerColor.copy(alpha = 0.16f)))
+      isWithinWeek -> Brush.linearGradient(listOf(Color.Transparent, Color.Transparent))
+      else -> Brush.linearGradient(listOf(palette.cardSolidFallback, palette.cardSolidFallback))
+    }
+
+  val rightPillBorderColor =
+    when {
+      isToday -> Color.Transparent
+      isMissed -> palette.dangerColor.copy(alpha = 0.45f)
+      isWithinWeek -> palette.primaryAccent.copy(alpha = 0.72f)
+      else -> palette.glassBorderBottom
     }
 
   val rightPillTextColor =
     when {
+      isToday -> palette.onAccentGradient
       isMissed -> palette.dangerColor
-      isToday -> palette.primaryAccent
-      isPaused -> palette.textSecondary
+      isWithinWeek -> palette.primaryAccent
       else -> palette.textSecondary
     }
 
@@ -288,8 +300,8 @@ fun ReminderCard(
       when {
         isSelected -> palette.primaryAccent
         isMissed -> palette.dangerColor.copy(alpha = 0.45f)
-        isToday -> palette.primaryAccent.copy(alpha = 0.42f)
-        expanded -> palette.primaryAccent.copy(alpha = 0.30f)
+        isToday -> palette.primaryAccent.copy(alpha = 0.48f)
+        expanded -> palette.primaryAccent.copy(alpha = 0.35f)
         else -> null
       },
     modifier =
@@ -297,7 +309,13 @@ fun ReminderCard(
         .fillMaxWidth()
         .scale(pressScale)
         .animateContentSize(tween(durationMillis = RemindlyTokens.Motion.EXPAND_DURATION_MS))
-        .alpha(if (isPaused) 0.65f else 1f)
+        .alpha(
+          when {
+            isPaused -> 0.62f
+            isWishedCurrentYear -> 0.68f
+            else -> 1f
+          }
+        )
         .clip(cardShape)
         .combinedClickable(
           interactionSource = interactionSource,
@@ -435,13 +453,19 @@ fun ReminderCard(
 
         Spacer(modifier = Modifier.width(RemindlyTokens.Spacing.sm))
 
-        // Right-aligned days-left pill
+        // Right-aligned urgency days-left pill
         Box(
           modifier =
             Modifier
               .clip(pillShape)
-              .background(rightPillBg)
-              .border(1.dp, rightPillTextColor.copy(alpha = 0.22f), pillShape)
+              .background(rightPillBgBrush)
+              .then(
+                if (rightPillBorderColor != Color.Transparent) {
+                  Modifier.border(1.dp, rightPillBorderColor, pillShape)
+                } else {
+                  Modifier
+                }
+              )
               .padding(horizontal = 10.dp, vertical = 5.dp),
           contentAlignment = Alignment.Center,
         ) {
@@ -449,7 +473,7 @@ fun ReminderCard(
             text = rightPillText,
             style =
               MaterialTheme.typography.labelMedium.tabular().copy(
-                fontWeight = if (isToday || isMissed) FontWeight.Bold else FontWeight.SemiBold,
+                fontWeight = if (isToday || isMissed || isWithinWeek) FontWeight.Bold else FontWeight.SemiBold,
               ),
             color = rightPillTextColor,
             maxLines = 1,
@@ -497,22 +521,25 @@ fun ReminderCard(
             )
           }
 
-          FlowRow(
+          // Single clean horizontal action row: [Send wish (primary)] [Wished] [Edit] [⋮ (Pause/Skip/Move/Delete)]
+          Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(RemindlyTokens.Spacing.sm),
-            verticalArrangement = Arrangement.spacedBy(RemindlyTokens.Spacing.sm),
+            horizontalArrangement = Arrangement.spacedBy(RemindlyTokens.Spacing.xs),
+            verticalAlignment = Alignment.CenterVertically,
           ) {
             if (isWishEligible && onSendWish != null) {
               InlineActionPill(
                 text = strings.sendWish,
                 icon = Icons.Outlined.CardGiftcard,
-                tint = palette.primaryAccent,
-                background = palette.primarySoft,
+                tint = palette.onAccentGradient,
+                backgroundBrush = palette.accentBrush,
+                showBorder = false,
                 onClick = {
                   haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                   onSendWish()
                 },
                 testTagName = "send_wish_${reminder.id}",
+                modifier = Modifier.weight(1.25f),
               )
             }
 
@@ -520,38 +547,33 @@ fun ReminderCard(
               text = if (isWishedCurrentYear) "${actionDoneLabel} ✓" else actionDoneLabel,
               icon = Icons.Rounded.Check,
               tint = if (isWishedCurrentYear) palette.successColor else palette.textPrimary,
-              background =
-                if (isWishedCurrentYear) palette.successColor.copy(alpha = 0.16f)
-                else palette.cardGlassBase.copy(alpha = if (palette.isDark) 0.14f else 0.55f),
+              backgroundBrush =
+                if (isWishedCurrentYear) {
+                  val c = palette.successColor.copy(alpha = 0.16f)
+                  Brush.linearGradient(listOf(c, c))
+                } else {
+                  val c = palette.cardSolidFallback
+                  Brush.linearGradient(listOf(c, c))
+                },
               onClick = {
                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                 onMarkDone()
               },
               testTagName = "done_button_${reminder.id}",
+              modifier = Modifier.weight(1f),
             )
 
             InlineActionPill(
               text = strings.edit,
               icon = Icons.Outlined.Edit,
               tint = palette.textPrimary,
-              background = palette.cardGlassBase.copy(alpha = if (palette.isDark) 0.14f else 0.55f),
+              backgroundBrush = Brush.linearGradient(listOf(palette.cardSolidFallback, palette.cardSolidFallback)),
               onClick = {
                 expanded = false
                 onClick()
               },
               testTagName = "edit_button_${reminder.id}",
-            )
-
-            InlineActionPill(
-              text = strings.delete,
-              icon = Icons.Outlined.DeleteOutline,
-              tint = palette.dangerColor,
-              background = palette.dangerColor.copy(alpha = 0.12f),
-              onClick = {
-                expanded = false
-                onDelete()
-              },
-              testTagName = "delete_button_${reminder.id}",
+              modifier = Modifier.weight(0.9f),
             )
 
             Box {
@@ -621,6 +643,19 @@ fun ReminderCard(
                     onTogglePause()
                   },
                 )
+                HorizontalDivider(color = palette.glassBorderBottom)
+                DropdownMenuItem(
+                  text = { Text(strings.delete, color = palette.dangerColor) },
+                  leadingIcon = {
+                    Icon(Icons.Outlined.DeleteOutline, contentDescription = null, tint = palette.dangerColor)
+                  },
+                  onClick = {
+                    menuExpanded = false
+                    expanded = false
+                    onDelete()
+                  },
+                  modifier = Modifier.testTag("delete_button_${reminder.id}"),
+                )
               }
             }
           }
@@ -635,15 +670,17 @@ private fun InlineActionPill(
   text: String,
   icon: ImageVector,
   tint: Color,
-  background: Color,
+  backgroundBrush: Brush,
   onClick: () -> Unit,
   testTagName: String,
+  modifier: Modifier = Modifier,
+  showBorder: Boolean = true,
 ) {
   val palette = LocalRemindlyPalette.current
   val pillShape = RoundedCornerShape(RemindlyTokens.Radius.chip)
   Box(
     modifier =
-      Modifier
+      modifier
         .heightIn(min = RemindlyTokens.Spacing.minTouchTarget)
         .clip(pillShape)
         .clickable(
@@ -657,24 +694,29 @@ private fun InlineActionPill(
     Row(
       modifier =
         Modifier
+          .fillMaxWidth()
           .clip(pillShape)
-          .background(background)
-          .border(1.dp, palette.glassBorderBottom, pillShape)
-          .padding(horizontal = 12.dp, vertical = 9.dp),
+          .background(backgroundBrush)
+          .then(
+            if (showBorder) Modifier.border(1.dp, palette.glassBorderBottom, pillShape)
+            else Modifier
+          )
+          .padding(horizontal = 8.dp, vertical = 9.dp),
       verticalAlignment = Alignment.CenterVertically,
-      horizontalArrangement = Arrangement.spacedBy(5.dp),
+      horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally),
     ) {
       Icon(
         imageVector = icon,
         contentDescription = null,
         tint = tint,
-        modifier = Modifier.size(15.dp),
+        modifier = Modifier.size(14.dp),
       )
       Text(
         text = text,
         style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
         color = tint,
         maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
       )
     }
   }

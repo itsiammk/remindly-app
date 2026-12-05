@@ -9,11 +9,11 @@ import kotlin.math.min
 
 /**
  * Single source of truth for Remindly design tokens:
- * - Verified WCAG AA (>= 4.5:1) color tokens
- * - Strict 4/8 dp spacing grid
- * - Consistent 12/16/24 dp radii
- * - Type scale (display / title / body / label)
- * - Surface elevations & < 200ms micro-motion durations
+ * - "Midnight glass" dark palette & warm off-white Light Twin (WCAG AA >= 4.5:1)
+ * - Strict 4 / 8 / 12 / 16 / 24 dp spacing grid
+ * - Consistent 12 / 16 / 24 dp radii
+ * - Type scale: Display 32sp, Title 22sp, Body 16sp, Label 13sp, Caption 12sp
+ * - Surface levels & motion durations
  */
 object RemindlyTokens {
 
@@ -27,7 +27,8 @@ object RemindlyTokens {
     val sectionGap = 16.dp
     val xxxl = 32.dp
     val minTouchTarget = 48.dp
-    val bottomNavClearance = 128.dp
+    // Floating nav height (60dp) + vertical margins (24dp) + 36dp breathing room >= navHeight + 16dp
+    val bottomNavClearance = 124.dp
   }
 
   object Radius {
@@ -45,90 +46,129 @@ object RemindlyTokens {
   object Elevation {
     val none = 0.dp
     val card = 1.dp
-    val bar = 4.dp
+    val bar = 6.dp
     val barScrolled = 12.dp
-    val dialog = 12.dp
+    val dialog = 16.dp
   }
 
   object Motion {
     const val tapMs = 140
-    const val expandMs = 175
+    const val expandMs = 200
     const val saveMs = 180
-    const val themeMs = 180
-    const val confettiMs = 1600
-    const val PRESS_SCALE = 0.985f
+    const val themeMs = 200
+    const val ringMs = 400
+    const val confettiMs = 1800
+    const val PRESS_SCALE = 0.97f
     const val PRESS_DURATION_MS = tapMs
     const val EXPAND_DURATION_MS = expandMs
-    const val CHIP_SCROLL_DURATION_MS = 160
+    const val RING_DURATION_MS = ringMs
+    const val CHIP_SCROLL_DURATION_MS = 180
   }
 
   object TypeScale {
     val displayLarge = 84.sp
     val displayLargeLine = 90.sp
-    val displaySmall = 28.sp
-    val displaySmallLine = 34.sp
+    val displaySmall = 32.sp
+    val displaySmallLine = 38.sp
 
-    val headlineMedium = 25.sp
-    val headlineMediumLine = 31.sp
-    val headlineSmall = 21.sp
-    val headlineSmallLine = 27.sp
+    val headlineMedium = 26.sp
+    val headlineMediumLine = 32.sp
+    val headlineSmall = 22.sp
+    val headlineSmallLine = 28.sp
 
-    val titleLarge = 19.sp
-    val titleLargeLine = 25.sp
-    val titleMedium = 16.5.sp
-    val titleMediumLine = 22.5.sp
-    val titleSmall = 12.5.sp
-    val titleSmallLine = 17.sp
+    val titleLarge = 20.sp
+    val titleLargeLine = 26.sp
+    val titleMedium = 17.sp
+    val titleMediumLine = 23.sp
+    val titleSmall = 13.sp
+    val titleSmallLine = 18.sp
 
-    val bodyLarge = 15.sp
-    val bodyLargeLine = 22.sp
-    val bodyMedium = 14.sp
-    val bodyMediumLine = 20.sp
-    val bodySmall = 12.5.sp
-    val bodySmallLine = 17.5.sp
+    val bodyLarge = 16.sp
+    val bodyLargeLine = 23.sp
+    val bodyMedium = 15.sp
+    val bodyMediumLine = 21.sp
+    val bodySmall = 13.sp
+    val bodySmallLine = 18.sp
 
     val labelLarge = 14.sp
     val labelLargeLine = 20.sp
-    val labelMedium = 12.5.sp
-    val labelMediumLine = 17.sp
-    val labelSmall = 11.5.sp
-    val labelSmallLine = 15.sp
+    val labelMedium = 13.sp
+    val labelMediumLine = 18.sp
+    val labelSmall = 12.sp
+    val labelSmallLine = 16.sp
   }
 
   object ColorTokens {
-    // Signature dark glass + purple accent palette (default)
-    val AuroraBackground = Color(0xFF070B19)
-    val AuroraOrbPrimary = Color(0xFF7B5CFF)
-    val AuroraOrbSecondary = Color(0xFF1CE0C4)
-    val AuroraOrbTertiary = Color(0xFF3A66FF)
-    val AuroraAccent = Color(0xFF9B87FF)
-    val AuroraOnAccent = Color(0xFF0C0824)
-    val AuroraPrimarySoft = Color(0xFF1D1A3D)
-    val AuroraOnPrimarySoft = Color(0xFFE7E0FF)
-    val AuroraTextPrimary = Color(0xFFF3F6FF)
-    val AuroraTextSecondary = Color(0xFFB8C1DD)
-    val AuroraCardSolid = Color(0xFF10162B)
-    val AuroraBarSolid = Color(0xFF141B34)
-    val AuroraDialogSolid = Color(0xFF18203E)
+    // Signature Midnight Glass palette (deep near-black navy + violet-to-pink accent)
+    val MidnightCanvas = Color(0xFF070913)
+    val MidnightCard = Color(0xFF0F1426)
+    val MidnightBar = Color(0xFF151B32)
+    val MidnightDialog = Color(0xFF1C2440)
+    val MidnightOrbPrimary = Color(0xFF8B7CFF)
+    val MidnightOrbSecondary = Color(0xFFFF7AB6)
+    val MidnightOrbTertiary = Color(0xFF3E4B9E)
+    val AccentGradientStart = Color(0xFF8B7CFF)
+    val AccentGradientEnd = Color(0xFFFF7AB6)
+    val OnAccentGradient = Color(0xFF080A14) // >= 6.0:1 on #8B7CFF and >= 8.2:1 on #FF7AB6
+    val MidnightAccent = Color(0xFF8B7CFF)
+    val MidnightOnAccent = Color(0xFF080A14)
+    val MidnightPrimarySoft = Color(0xFF1E1A3E)
+    val MidnightOnPrimarySoft = Color(0xFFEBE7FF)
+    val MidnightTextPrimary = Color(0xFFF4F6FF)
+    val MidnightTextSecondary = Color(0xFFB5BED9)
+    val MidnightDisabledBg = Color(0xFF1B2138)
+    val MidnightTextDisabled = Color(0xFF95A0C2)
 
-    // Scrolled navbar zinc surface
-    val ScrolledNavBackground = Color(0xFF09090B)
-    val ScrolledNavBorder = Color(0xFF27272A)
+    // Warm off-white Light Twin tokens
+    val LightCanvas = Color(0xFFFAF8F5)
+    val LightCard = Color(0xFFFFFFFF)
+    val LightBar = Color(0xFFF2EFE9)
+    val LightDialog = Color(0xFFFFFFFF)
+    val LightOrbPrimary = Color(0xFF8B7CFF)
+    val LightOrbSecondary = Color(0xFFFF7AB6)
+    val LightOrbTertiary = Color(0xFFE6DFD3)
+    val LightAccent = Color(0xFF5B45D6) // >= 6.0:1 contrast on LightCanvas/LightCard
+    val LightOnAccent = Color(0xFFFFFFFF)
+    val LightPrimarySoft = Color(0xFFEDE8FF)
+    val LightOnPrimarySoft = Color(0xFF281B73)
+    val LightTextPrimary = Color(0xFF121420)
+    val LightTextSecondary = Color(0xFF4D5268)
+    val LightDisabledBg = Color(0xFFE8E4DC)
+    val LightTextDisabled = Color(0xFF4D5268)
+
+    // Legacy aliases preserved for backward compatibility
+    val AuroraBackground = MidnightCanvas
+    val AuroraOrbPrimary = MidnightOrbPrimary
+    val AuroraOrbSecondary = MidnightOrbSecondary
+    val AuroraOrbTertiary = MidnightOrbTertiary
+    val AuroraAccent = MidnightAccent
+    val AuroraOnAccent = MidnightOnAccent
+    val AuroraPrimarySoft = MidnightPrimarySoft
+    val AuroraOnPrimarySoft = MidnightOnPrimarySoft
+    val AuroraTextPrimary = MidnightTextPrimary
+    val AuroraTextSecondary = MidnightTextSecondary
+    val AuroraCardSolid = MidnightCard
+    val AuroraBarSolid = MidnightBar
+    val AuroraDialogSolid = MidnightDialog
+
+    // Scrolled navbar surface
+    val ScrolledNavBackground = Color(0xFF0B0E1D)
+    val ScrolledNavBorder = Color(0xFF282F4D)
 
     // Confetti celebratory accents
     val ConfettiPalette =
       listOf(
-        Color(0xFF9B87FF),
-        Color(0xFF1CE0C4),
-        Color(0xFFF472B6),
+        Color(0xFF8B7CFF),
+        Color(0xFFFF7AB6),
+        Color(0xFF38BDF8),
         Color(0xFFFBBF24),
-        Color(0xFF60A5FA),
+        Color(0xFF34D399),
       )
 
     // Verified >= 4.5:1 dark & light avatar backgrounds with paired foreground text
     val DarkAvatarPairs: List<Pair<Color, Color>> =
       listOf(
-        Color(0xFF3B2D7A) to Color(0xFFF5F3FF), // Purple
+        Color(0xFF3B2D7A) to Color(0xFFF5F3FF), // Violet
         Color(0xFF70244E) to Color(0xFFFDF2F8), // Rose
         Color(0xFF144B6E) to Color(0xFFF0F9FF), // Sky
         Color(0xFF11544A) to Color(0xFFF0FDFA), // Teal

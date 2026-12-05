@@ -2,7 +2,6 @@ package com.example.ui.history
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -20,8 +19,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
@@ -59,11 +56,13 @@ import com.example.domain.time.IstTime
 import com.example.ui.components.categoryStyle
 import com.example.ui.localization.LocalStrings
 import com.example.ui.theme.AmbientOrbBackground
+import com.example.ui.theme.FadingSnapChipLazyRow
 import com.example.ui.theme.GlassIconButton
 import com.example.ui.theme.GlassLevel
 import com.example.ui.theme.GlassPillButton
 import com.example.ui.theme.GlassSurface
 import com.example.ui.theme.LocalRemindlyPalette
+import com.example.ui.theme.RemindlyTokens
 import com.example.ui.theme.tabular
 
 @Composable
@@ -122,14 +121,12 @@ fun HistoryScreen(
         }
 
         if (uiState.totalCount > 0) {
-          Row(
-            modifier =
-              Modifier.fillMaxWidth()
-                .horizontalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp, vertical = 6.dp),
+          FadingSnapChipLazyRow(
+            selectedIndex = HistoryFilter.entries.indexOf(uiState.filter),
+            contentPadding = PaddingValues(start = 20.dp, end = 32.dp, top = 6.dp, bottom = 6.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
           ) {
-            HistoryFilter.entries.forEach { filter ->
+            items(HistoryFilter.entries, key = { it.name }) { filter ->
               val label =
                 when (filter) {
                   HistoryFilter.ALL -> strings.filterAll
@@ -140,7 +137,7 @@ fun HistoryScreen(
               val selected = uiState.filter == filter
               GlassSurface(
                 level = if (selected) GlassLevel.BAR else GlassLevel.CARD,
-                shape = RoundedCornerShape(6.dp),
+                shape = RoundedCornerShape(RemindlyTokens.Radius.chip),
                 tintOverlay = if (selected) palette.primaryAccent else null,
                 accentBorder = if (selected) palette.primaryAccent.copy(alpha = 0.55f) else null,
                 onClick = { viewModel.setFilter(filter) },
@@ -150,6 +147,7 @@ fun HistoryScreen(
                   text = label,
                   style = MaterialTheme.typography.labelMedium,
                   color = if (selected) palette.primaryAccent else palette.textPrimary,
+                  maxLines = 1,
                   modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp),
                 )
               }
@@ -165,7 +163,7 @@ fun HistoryScreen(
           ) {
             GlassSurface(
               level = GlassLevel.CARD,
-              shape = RoundedCornerShape(12.dp),
+              shape = RoundedCornerShape(RemindlyTokens.Radius.card),
               tintOverlay = palette.primaryAccent,
               modifier = Modifier.size(84.dp),
             ) {
@@ -189,14 +187,14 @@ fun HistoryScreen(
             Text(
               text = strings.historyEmptySubtitle,
               style = MaterialTheme.typography.bodyMedium,
-              color = palette.textSecondary.copy(alpha = 0.78f),
+              color = palette.textSecondary,
               textAlign = TextAlign.Center,
             )
           }
         } else {
           LazyColumn(
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(horizontal = 20.dp, vertical = 12.dp),
+            contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 32.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
           ) {
             items(uiState.entries, key = { it.id }) { entry ->
@@ -210,7 +208,7 @@ fun HistoryScreen(
 
   if (showClearConfirm) {
     Dialog(onDismissRequest = { showClearConfirm = false }) {
-      GlassSurface(level = GlassLevel.DIALOG, shape = RoundedCornerShape(12.dp)) {
+      GlassSurface(level = GlassLevel.DIALOG, shape = RoundedCornerShape(RemindlyTokens.Radius.lg)) {
         Column(
           modifier = Modifier.fillMaxWidth().padding(22.dp),
           verticalArrangement = Arrangement.spacedBy(14.dp),

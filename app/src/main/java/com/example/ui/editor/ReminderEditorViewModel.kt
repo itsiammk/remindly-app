@@ -37,7 +37,7 @@ data class ReminderEditorUiState(
   val category: ReminderCategory = ReminderCategory.BIRTHDAY,
   val date: IstDate = IstDate.today(),
   val hasCustomDate: Boolean = false,
-  val yearKnown: Boolean = true,
+  val yearKnown: Boolean = false,
   val hasExplicitTime: Boolean = false,
   val time: IstTime = IstTime(9, 0),
   val defaultTime: IstTime = IstTime(9, 0),
@@ -167,7 +167,7 @@ class ReminderEditorViewModel(
           category = ReminderCategory.BIRTHDAY,
           date = startDate,
           hasCustomDate = initialDate != null,
-          yearKnown = true,
+          yearKnown = false,
           time = defaultIstTime,
           defaultTime = defaultIstTime,
           repeatRule = RepeatRuleType.YEARLY,
@@ -311,6 +311,13 @@ class ReminderEditorViewModel(
           current.date
         }
 
+      val suggestedYearKnown =
+        if (!current.isEditMode && !current.hasCustomDate) {
+          category != ReminderCategory.BIRTHDAY && category != ReminderCategory.ANNIVERSARY
+        } else {
+          current.yearKnown
+        }
+
       val suggestedTimeToggle =
         if (!current.isEditMode && category == ReminderCategory.MEDICINE) {
           true
@@ -343,6 +350,7 @@ class ReminderEditorViewModel(
       current.copy(
         category = category,
         date = suggestedDate,
+        yearKnown = suggestedYearKnown,
         repeatRule = suggestedRepeat,
         hasExplicitTime = suggestedTimeToggle,
         offsets = updatedOffsets,
@@ -546,6 +554,7 @@ class ReminderEditorViewModel(
       _uiState.update { it.copy(titleError = errMsg) }
       return
     }
+    if (!state.hasCustomDate) return
     if (state.isSaving) return
 
     _uiState.update { it.copy(isSaving = true) }

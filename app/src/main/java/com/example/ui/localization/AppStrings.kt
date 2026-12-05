@@ -219,6 +219,14 @@ data class RemindlyStrings(
   val onboardingGetStarted: String,
   val onboardingAddFirstBirthday: String,
   val timezoneAdvancedLabel: (String) -> String,
+  val sortAndFilterLabel: String,
+  val enterNameToSave: String,
+  val selectDateToSave: String,
+  val selectDayAndMonth: String,
+  val wishAllCount: (Int) -> String,
+  val wishAllDialogTitle: String,
+  val daySingular: String,
+  val daysPlural: String,
 ) {
   fun bucketTitle(bucket: ReminderBucket): String =
     when (this) {
@@ -523,6 +531,14 @@ val EnglishStrings =
     onboardingGetStarted = "Go to Home",
     onboardingAddFirstBirthday = "Add first birthday",
     timezoneAdvancedLabel = { zoneId -> "Device timezone: $zoneId" },
+    sortAndFilterLabel = "Sort / Filter",
+    enterNameToSave = "Enter a name to save",
+    selectDateToSave = "Choose day & month to save",
+    selectDayAndMonth = "Select day & month",
+    wishAllCount = { count -> "Wish all ($count)" },
+    wishAllDialogTitle = "Send birthday wishes",
+    daySingular = "day",
+    daysPlural = "days",
   )
 
 val HindiStrings =
@@ -739,6 +755,14 @@ val HindiStrings =
     onboardingGetStarted = "होम पर जाएं",
     onboardingAddFirstBirthday = "पहला जन्मदिन जोड़ें",
     timezoneAdvancedLabel = { zoneId -> "डिवाइस समय क्षेत्र: $zoneId" },
+    sortAndFilterLabel = "क्रम / फ़िल्टर",
+    enterNameToSave = "सहेजने के लिए नाम लिखें",
+    selectDateToSave = "सहेजने के लिए तारीख चुनें",
+    selectDayAndMonth = "दिन और महीना चुनें",
+    wishAllCount = { count -> "सभी को बधाई दें ($count)" },
+    wishAllDialogTitle = "जन्मदिन की शुभकामनाएं भेजें",
+    daySingular = "दिन",
+    daysPlural = "दिन",
   )
 
 fun stringsForLanguage(language: AppLanguage): RemindlyStrings =

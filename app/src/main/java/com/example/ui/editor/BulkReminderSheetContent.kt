@@ -27,6 +27,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -60,7 +61,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -80,6 +83,7 @@ import com.example.ui.components.IstTimePickerDialog
 import com.example.ui.components.categoryIcon
 import com.example.ui.components.categoryStyle
 import com.example.ui.localization.LocalStrings
+import com.example.ui.theme.FadingSnapChipLazyRow
 import com.example.ui.theme.GlassLevel
 import com.example.ui.theme.GlassPillButton
 import com.example.ui.theme.GlassSurface
@@ -96,6 +100,7 @@ fun BulkReminderSheetContent(
 ) {
   val palette = LocalRemindlyPalette.current
   val strings = LocalStrings.current
+  val haptic = LocalHapticFeedback.current
   val clipboardManager = LocalClipboardManager.current
   val state by viewModel.uiState.collectAsStateWithLifecycle()
 
@@ -302,11 +307,12 @@ fun BulkReminderSheetContent(
             exit = fadeOut(tween(130)) + shrinkVertically(tween(160)),
           ) {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-              Row(
-                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+              FadingSnapChipLazyRow(
+                selectedIndex = ReminderCategory.entries.indexOf(state.batchDefaults.category),
+                contentPadding = PaddingValues(end = 24.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
               ) {
-                ReminderCategory.entries.forEach { cat ->
+                items(ReminderCategory.entries, key = { it.name }) { cat ->
                   val selected = state.batchDefaults.category == cat
                   val catStyle = categoryStyle(cat)
                   GlassSurface(
@@ -332,6 +338,7 @@ fun BulkReminderSheetContent(
                         text = strings.categoryName(cat),
                         style = MaterialTheme.typography.labelMedium,
                         color = if (selected) palette.textPrimary else palette.textSecondary,
+                        maxLines = 1,
                       )
                     }
                   }
@@ -415,17 +422,22 @@ fun BulkReminderSheetContent(
                 }
               }
 
-              Row(
-                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+              val batchRepeatOptions =
+                remember {
+                  listOf(
+                    RepeatRuleType.YEARLY,
+                    RepeatRuleType.MONTHLY,
+                    RepeatRuleType.WEEKLY,
+                    RepeatRuleType.DAILY,
+                    RepeatRuleType.NONE,
+                  )
+                }
+              FadingSnapChipLazyRow(
+                selectedIndex = batchRepeatOptions.indexOf(state.batchDefaults.repeatRule).coerceAtLeast(0),
+                contentPadding = PaddingValues(end = 24.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
               ) {
-                listOf(
-                  RepeatRuleType.YEARLY,
-                  RepeatRuleType.MONTHLY,
-                  RepeatRuleType.WEEKLY,
-                  RepeatRuleType.DAILY,
-                  RepeatRuleType.NONE,
-                ).forEach { rule ->
+                items(batchRepeatOptions, key = { it.name }) { rule ->
                   val selected = state.batchDefaults.repeatRule == rule
                   GlassSurface(
                     level = if (selected) GlassLevel.BAR else GlassLevel.CARD,
@@ -438,6 +450,7 @@ fun BulkReminderSheetContent(
                       text = strings.repeatName(rule),
                       style = MaterialTheme.typography.labelMedium,
                       color = if (selected) palette.primaryAccent else palette.textPrimary,
+                      maxLines = 1,
                       modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
                     )
                   }
@@ -601,8 +614,11 @@ fun BulkReminderSheetContent(
             icon = if (savedCountConfirmation != null) Icons.Rounded.Check else null,
             isPrimary = true,
             enabled = count > 0 && !state.isSaving && savedCountConfirmation == null,
-            onClick = { viewModel.saveAll(strings.bulkEmptyError) },
-            modifier = Modifier.fillMaxWidth().height(52.dp).testTag("bulk_save_button"),
+            onClick = {
+              haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+              viewModel.saveAll(strings.bulkEmptyError)
+            },
+            modifier = Modifier.fillMaxWidth().height(56.dp).testTag("bulk_save_button"),
           )
         }
       }

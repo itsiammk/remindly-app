@@ -260,6 +260,7 @@ fun IstMonthCalendarGrid(
   dotColorsByDay: Map<Int, List<Color>>,
   onDaySelected: (Int) -> Unit,
   modifier: Modifier = Modifier,
+  overflowDays: Set<Int> = emptySet(),
 ) {
   val palette = LocalRemindlyPalette.current
   val haptic = LocalHapticFeedback.current
@@ -318,16 +319,14 @@ fun IstMonthCalendarGrid(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center,
               ) {
+                val selectedFill =
+                  if (isSelected) palette.accentBrush
+                  else androidx.compose.ui.graphics.SolidColor(Color.Transparent)
                 Box(
                   modifier =
                     Modifier.size(34.dp)
                       .clip(RoundedCornerShape(12.dp))
-                      .background(
-                        when {
-                          isSelected -> palette.primaryAccent
-                          else -> Color.Transparent
-                        }
-                      )
+                      .background(selectedFill)
                       .then(
                         if (isToday && !isSelected) {
                           Modifier.border(1.5.dp, palette.primaryAccent, RoundedCornerShape(12.dp))
@@ -345,7 +344,7 @@ fun IstMonthCalendarGrid(
                       ),
                     color =
                       when {
-                        isSelected -> palette.onPrimaryAccent
+                        isSelected -> palette.onAccentGradient
                         isToday -> palette.primaryAccent
                         else -> palette.textPrimary
                       },
@@ -354,13 +353,28 @@ fun IstMonthCalendarGrid(
 
                 if (dots.isNotEmpty()) {
                   Spacer(modifier = Modifier.height(2.dp))
-                  Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                  Row(
+                    horizontalArrangement = Arrangement.spacedBy(2.5.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                  ) {
                     dots.take(3).forEach { dotColor ->
                       Box(
                         modifier =
                           Modifier.size(4.5.dp)
                             .clip(CircleShape)
                             .background(if (isSelected) palette.primaryAccent else dotColor),
+                      )
+                    }
+                    if (dayNumber in overflowDays) {
+                      Text(
+                        text = "+",
+                        style =
+                          MaterialTheme.typography.labelSmall.copy(
+                            fontSize = 9.sp,
+                            lineHeight = 9.sp,
+                            fontWeight = FontWeight.Bold,
+                          ),
+                        color = if (isSelected) palette.primaryAccent else palette.textSecondary,
                       )
                     }
                   }
@@ -750,6 +764,7 @@ fun CalendarWeekStrip(
   dotColorsForDate: (IstDate) -> List<Color>,
   onDateSelected: (IstDate) -> Unit,
   modifier: Modifier = Modifier,
+  hasOverflowForDate: (IstDate) -> Boolean = { false },
 ) {
   val palette = LocalRemindlyPalette.current
   val haptic = LocalHapticFeedback.current
@@ -767,6 +782,10 @@ fun CalendarWeekStrip(
       val isToday = date == today
       val isSelected = date == selectedDate
       val dots = dotColorsForDate(date)
+      val hasOverflow = hasOverflowForDate(date)
+      val selectedFill =
+        if (isSelected) palette.accentBrush
+        else androidx.compose.ui.graphics.SolidColor(Color.Transparent)
 
       Column(
         modifier =
@@ -791,7 +810,7 @@ fun CalendarWeekStrip(
             Modifier
               .size(34.dp)
               .clip(RoundedCornerShape(12.dp))
-              .background(if (isSelected) palette.primaryAccent else Color.Transparent)
+              .background(selectedFill)
               .then(
                 if (isToday && !isSelected) {
                   Modifier.border(1.5.dp, palette.primaryAccent, RoundedCornerShape(12.dp))
@@ -809,14 +828,17 @@ fun CalendarWeekStrip(
               ),
             color =
               when {
-                isSelected -> palette.onPrimaryAccent
+                isSelected -> palette.onAccentGradient
                 isToday -> palette.primaryAccent
                 else -> palette.textPrimary
               },
           )
         }
         if (dots.isNotEmpty()) {
-          Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+          Row(
+            horizontalArrangement = Arrangement.spacedBy(2.5.dp),
+            verticalAlignment = Alignment.CenterVertically,
+          ) {
             dots.take(3).forEach { dotColor ->
               Box(
                 modifier =
@@ -826,9 +848,21 @@ fun CalendarWeekStrip(
                     .background(if (isSelected) palette.primaryAccent else dotColor),
               )
             }
+            if (hasOverflow) {
+              Text(
+                text = "+",
+                style =
+                  MaterialTheme.typography.labelSmall.copy(
+                    fontSize = 9.sp,
+                    lineHeight = 9.sp,
+                    fontWeight = FontWeight.Bold,
+                  ),
+                color = if (isSelected) palette.primaryAccent else palette.textSecondary,
+              )
+            }
           }
         } else {
-          Spacer(modifier = Modifier.height(4.5.dp))
+          Spacer(modifier = Modifier.height(6.5.dp))
         }
       }
     }

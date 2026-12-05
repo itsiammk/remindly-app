@@ -67,10 +67,10 @@ enum class ReminderSortOption(val label: String) {
 }
 
 enum class AppThemeMode(val label: String, val subtitle: String, val isLightDefault: Boolean = false) {
-  SYSTEM("Follow system", "Monochrome Light by day, Aurora by night", false),
-  MONOCHROME_LIGHT("Monochrome Light", "Frosted white glass & crisp black type", true),
+  SYSTEM("Follow system", "Warm Light by day, Midnight Glass by night", false),
+  MONOCHROME_LIGHT("Light Twin", "Warm off-white canvas with soft frosted cards", true),
   MONOCHROME_BLACK("Monochrome Dark", "True AMOLED black with smoky glass", false),
-  AURORA("Aurora", "Deep navy with violet & teal light", false),
+  AURORA("Midnight Glass", "Deep navy glass with violet & pink accent", false),
   SUNSET("Sunset", "Warm dusk with coral & amber glow", false),
   FOREST("Forest", "Deep green with emerald & sage orbs", false),
   OCEAN("Ocean", "Midnight blue with cyan & indigo light", false),

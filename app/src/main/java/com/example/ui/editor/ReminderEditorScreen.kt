@@ -5,6 +5,7 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.spring
@@ -17,6 +18,7 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -32,13 +34,13 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
@@ -75,6 +77,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -83,10 +86,15 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
@@ -111,6 +119,7 @@ import com.example.ui.components.categoryStyle
 import com.example.ui.localization.LocalStrings
 import com.example.ui.theme.AmbientOrbBackground
 import com.example.ui.theme.AnimatedCheckmark
+import com.example.ui.theme.FadingSnapChipLazyRow
 import com.example.ui.theme.GlassIconButton
 import com.example.ui.theme.GlassLevel
 import com.example.ui.theme.GlassPillButton
@@ -119,7 +128,9 @@ import com.example.ui.theme.GlassSwitch
 import com.example.ui.theme.LocalRemindlyPalette
 import com.example.ui.theme.RemindlyTokens
 import com.example.ui.theme.tabular
+import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 @Composable
 fun ReminderEditorScreen(
@@ -156,8 +167,31 @@ fun ReminderEditorSheetOverlay(
   var isBulkMode by remember(initialBulkMode, singleState.isEditMode) {
     mutableStateOf(initialBulkMode && !singleState.isEditMode && bulkViewModel != null)
   }
+  val scope = rememberCoroutineScope()
+  val dragOffsetY = remember { Animatable(0f) }
+  val dismissThresholdPx = with(LocalDensity.current) { 120.dp.toPx() }
 
   BackHandler(onBack = onDismiss)
+
+  val sheetDragModifier =
+    Modifier.pointerInput(onDismiss) {
+      detectVerticalDragGestures(
+        onVerticalDrag = { _, dragAmount ->
+          val next = (dragOffsetY.value + dragAmount).coerceAtLeast(0f)
+          scope.launch { dragOffsetY.snapTo(next) }
+        },
+        onDragCancel = {
+          scope.launch { dragOffsetY.animateTo(0f, spring()) }
+        },
+        onDragEnd = {
+          if (dragOffsetY.value >= dismissThresholdPx) {
+            onDismiss()
+          } else {
+            scope.launch { dragOffsetY.animateTo(0f, spring()) }
+          }
+        },
+      )
+    }
 
   Box(
     modifier =
@@ -177,6 +211,7 @@ fun ReminderEditorSheetOverlay(
         Modifier.fillMaxWidth()
           .widthIn(max = 680.dp)
           .fillMaxHeight(0.93f)
+          .offset { IntOffset(0, dragOffsetY.value.roundToInt()) }
           .imePadding()
           .clickable(
             interactionSource = remember { MutableInteractionSource() },
@@ -187,39 +222,41 @@ fun ReminderEditorSheetOverlay(
       if (isBulkMode && bulkViewModel != null && !singleState.isEditMode) {
         val strings = LocalStrings.current
         Column(modifier = Modifier.fillMaxSize().widthIn(max = 660.dp)) {
-          Box(
-            modifier = Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 4.dp),
-            contentAlignment = Alignment.Center,
-          ) {
+          Column(modifier = Modifier.fillMaxWidth().then(sheetDragModifier)) {
             Box(
-              modifier =
-                Modifier.width(36.dp)
-                  .height(4.dp)
-                  .clip(RoundedCornerShape(2.dp))
-                  .background(palette.textSecondary.copy(alpha = 0.45f)),
-            )
-          }
+              modifier = Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 4.dp),
+              contentAlignment = Alignment.Center,
+            ) {
+              Box(
+                modifier =
+                  Modifier.width(36.dp)
+                    .height(4.dp)
+                    .clip(RoundedCornerShape(2.dp))
+                    .background(palette.textSecondary.copy(alpha = 0.45f)),
+              )
+            }
 
-          Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
-          ) {
-            GlassIconButton(
-              icon = Icons.Rounded.Close,
-              contentDescription = stringResource(R.string.nav_back),
-              size = 42.dp,
-              onClick = onDismiss,
-              modifier = Modifier.testTag("editor_back_button"),
-            )
+            Row(
+              modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 10.dp),
+              verticalAlignment = Alignment.CenterVertically,
+              horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+              GlassIconButton(
+                icon = Icons.Rounded.Close,
+                contentDescription = stringResource(R.string.nav_back),
+                size = 42.dp,
+                onClick = onDismiss,
+                modifier = Modifier.testTag("editor_back_button"),
+              )
 
-            Text(
-              text = strings.bulkAddTitle,
-              style = MaterialTheme.typography.titleLarge,
-              color = palette.textPrimary,
-            )
+              Text(
+                text = strings.bulkAddTitle,
+                style = MaterialTheme.typography.titleLarge,
+                color = palette.textPrimary,
+              )
 
-            Spacer(modifier = Modifier.size(42.dp))
+              Spacer(modifier = Modifier.size(42.dp))
+            }
           }
 
           BulkReminderSheetContent(
@@ -232,6 +269,7 @@ fun ReminderEditorSheetOverlay(
         ReminderEditorSheetContent(
           viewModel = viewModel,
           isBottomSheet = true,
+          headerDragModifier = sheetDragModifier,
           onDismiss = onDismiss,
           onDeleted = onDeleted,
         )
@@ -246,9 +284,11 @@ fun ReminderEditorSheetContent(
   isBottomSheet: Boolean,
   onDismiss: () -> Unit,
   onDeleted: (Long, String) -> Unit,
+  headerDragModifier: Modifier = Modifier,
 ) {
   val palette = LocalRemindlyPalette.current
   val strings = LocalStrings.current
+  val haptic = LocalHapticFeedback.current
   val state by viewModel.uiState.collectAsStateWithLifecycle()
 
   var showDatePicker by remember { mutableStateOf(false) }
@@ -274,21 +314,12 @@ fun ReminderEditorSheetContent(
     }
   }
 
-  LaunchedEffect(state.category) {
-    val idx = ReminderCategory.entries.indexOf(state.category)
-    if (idx >= 0) categoryRowState.animateScrollToItem(idx)
-  }
-
-  LaunchedEffect(state.repeatRule) {
-    val idx = RepeatRuleType.entries.indexOf(state.repeatRule)
-    if (idx >= 0) repeatRowState.animateScrollToItem(idx)
-  }
-
   LaunchedEffect(Unit) {
     viewModel.events.collect { event ->
       when (event) {
         EditorEvent.Saved -> {
           savedConfirmation = true
+          haptic.performHapticFeedback(HapticFeedbackType.LongPress)
           delay(180)
           onDismiss()
         }
@@ -300,27 +331,28 @@ fun ReminderEditorSheetContent(
   Column(
     modifier = Modifier.fillMaxSize().widthIn(max = 660.dp),
   ) {
-    if (isBottomSheet) {
-      Box(
-        modifier = Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 4.dp),
-        contentAlignment = Alignment.Center,
-      ) {
+    Column(modifier = Modifier.fillMaxWidth().then(if (isBottomSheet) headerDragModifier else Modifier)) {
+      if (isBottomSheet) {
         Box(
-          modifier =
-            Modifier.width(36.dp)
-              .height(4.dp)
-              .clip(RoundedCornerShape(2.dp))
-              .background(palette.textSecondary.copy(alpha = 0.45f)),
-        )
+          modifier = Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 4.dp),
+          contentAlignment = Alignment.Center,
+        ) {
+          Box(
+            modifier =
+              Modifier.width(36.dp)
+                .height(4.dp)
+                .clip(RoundedCornerShape(2.dp))
+                .background(palette.textSecondary.copy(alpha = 0.45f)),
+          )
+        }
       }
-    }
 
-    // Header Row
-    Row(
-      modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 10.dp),
-      verticalAlignment = Alignment.CenterVertically,
-      horizontalArrangement = Arrangement.SpaceBetween,
-    ) {
+      // Header Row
+      Row(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
+      ) {
       GlassIconButton(
         icon = if (isBottomSheet) Icons.Rounded.Close else Icons.AutoMirrored.Rounded.ArrowBack,
         contentDescription = stringResource(R.string.nav_back),
@@ -350,6 +382,7 @@ fun ReminderEditorSheetContent(
       } else {
         Spacer(modifier = Modifier.size(42.dp))
       }
+      }
     }
 
     if (state.isLoading) {
@@ -366,7 +399,7 @@ fun ReminderEditorSheetContent(
       val plannedFutureFires =
         remember(state, nowMillis) { state.previewPlannedFires(nowMillis) }
       val nextFireMillis = plannedFutureFires.firstOrNull()?.fireAtMillis ?: previewOccurrenceMillis
-      val showNextAlertBanner = state.isActive && nextFireMillis > nowMillis
+      val showNextAlertBanner = state.hasCustomDate && state.isActive && nextFireMillis > nowMillis
       val todayYear = remember(nowMillis) { IstDate.today(nowMillis).year }
       val effectiveTime = if (state.hasExplicitTime) state.time else state.defaultTime
       val occDate = remember(nextFireMillis) { IstDate.fromEpochMillis(nextFireMillis) }
@@ -468,8 +501,9 @@ fun ReminderEditorSheetContent(
             color = palette.textSecondary,
             modifier = Modifier.padding(horizontal = 20.dp),
           )
-          LazyRow(
-            state = categoryRowState,
+          FadingSnapChipLazyRow(
+            selectedIndex = ReminderCategory.entries.indexOf(state.category),
+            listState = categoryRowState,
             contentPadding = PaddingValues(start = 20.dp, end = 36.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
           ) {
@@ -507,7 +541,7 @@ fun ReminderEditorSheetContent(
           }
         }
 
-        // 3. Essential: Birthday Month+Day + optional "+ Add year" link OR standard Date card
+        // 3. Essential: Birthday Month+Day + optional "+ Add birth year" link OR standard Date card
         Column(
           modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp),
           verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -515,6 +549,7 @@ fun ReminderEditorSheetContent(
           GlassSurface(
             level = GlassLevel.CARD,
             shape = RoundedCornerShape(RemindlyTokens.Radius.card),
+            accentBorder = if (!state.hasCustomDate) palette.primaryAccent.copy(alpha = 0.40f) else null,
             onClick = {
               if (isBirthdayCategory) showBirthdayPicker = true else showDatePicker = true
             },
@@ -545,11 +580,14 @@ fun ReminderEditorSheetContent(
                   )
                   Text(
                     text =
-                      if (isBirthdayCategory && !state.yearKnown) state.date.formatDayMonth()
-                      else if (isBirthdayCategory) state.date.formatShort()
-                      else state.date.formatWithWeekday(),
+                      when {
+                        !state.hasCustomDate -> strings.selectDayAndMonth
+                        isBirthdayCategory && !state.yearKnown -> state.date.formatDayMonth()
+                        isBirthdayCategory -> state.date.formatShort()
+                        else -> state.date.formatWithWeekday()
+                      },
                     style = MaterialTheme.typography.titleMedium.tabular(),
-                    color = palette.textPrimary,
+                    color = if (state.hasCustomDate) palette.textPrimary else palette.textSecondary,
                   )
                 }
               }
@@ -572,24 +610,26 @@ fun ReminderEditorSheetContent(
                 style = MaterialTheme.typography.bodySmall,
                 color = palette.textSecondary,
               )
-              Text(
-                text = if (state.yearKnown) strings.removeYearLink else strings.addYearLink,
-                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
-                color = palette.primaryAccent,
-                modifier =
-                  Modifier
-                    .clip(RoundedCornerShape(8.dp))
-                    .clickable {
-                      if (state.yearKnown) {
-                        viewModel.onYearKnownChanged(false)
-                      } else {
-                        viewModel.onYearKnownChanged(true)
-                        showBirthdayPicker = true
+              if (state.hasCustomDate || state.yearKnown) {
+                Text(
+                  text = if (state.yearKnown) strings.removeYearLink else strings.addYearLink,
+                  style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                  color = palette.primaryAccent,
+                  modifier =
+                    Modifier
+                      .clip(RoundedCornerShape(8.dp))
+                      .clickable {
+                        if (state.yearKnown) {
+                          viewModel.onYearKnownChanged(false)
+                        } else {
+                          viewModel.onYearKnownChanged(true)
+                          showBirthdayPicker = true
+                        }
                       }
-                    }
-                    .padding(horizontal = 8.dp, vertical = 6.dp)
-                    .testTag("add_year_link"),
-              )
+                      .padding(horizontal = 8.dp, vertical = 6.dp)
+                      .testTag("add_year_link"),
+                )
+              }
             }
           } else if (isYearKnownCategory) {
             GlassSurface(
@@ -633,8 +673,9 @@ fun ReminderEditorSheetContent(
               modifier = Modifier.padding(horizontal = 20.dp),
             )
 
-            LazyRow(
-              state = repeatRowState,
+            FadingSnapChipLazyRow(
+              selectedIndex = RepeatRuleType.entries.indexOf(state.repeatRule),
+              listState = repeatRowState,
               contentPadding = PaddingValues(start = 20.dp, end = 36.dp),
               horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
@@ -1208,27 +1249,52 @@ fun ReminderEditorSheetContent(
       }
     }
 
-    // Pinned Bottom Save CTA Footer
+    // Pinned 56dp Gradient Bottom Save CTA Footer with clear disabled hint
     GlassSurface(
       level = GlassLevel.BAR,
       shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
     ) {
-      Box(
+      Column(
         modifier =
           Modifier.fillMaxWidth()
             .navigationBarsPadding()
             .padding(horizontal = 20.dp, vertical = 14.dp),
-        contentAlignment = Alignment.Center,
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(6.dp),
       ) {
+        val hintText =
+          when {
+            state.title.isBlank() -> strings.enterNameToSave
+            !state.hasCustomDate -> strings.selectDateToSave
+            else -> null
+          }
+        if (hintText != null && !state.isLoading) {
+          Text(
+            text = hintText,
+            style = MaterialTheme.typography.bodySmall,
+            color = palette.textSecondary,
+            maxLines = 1,
+            modifier = Modifier.testTag("save_disabled_hint"),
+          )
+        }
         val saveLabel =
           stringResource(if (state.isEditMode) R.string.action_update else R.string.action_save)
+        val canSave =
+          state.title.isNotBlank() &&
+            state.hasCustomDate &&
+            !state.isSaving &&
+            !state.isLoading &&
+            !savedConfirmation
         GlassPillButton(
           text = if (savedConfirmation) strings.done else saveLabel,
           icon = if (savedConfirmation) Icons.Rounded.Check else null,
           isPrimary = true,
-          enabled = state.title.isNotBlank() && !state.isSaving && !state.isLoading && !savedConfirmation,
-          onClick = viewModel::save,
-          modifier = Modifier.fillMaxWidth().height(52.dp).testTag("save_reminder_button"),
+          enabled = canSave,
+          onClick = {
+            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+            viewModel.save()
+          },
+          modifier = Modifier.fillMaxWidth().height(56.dp).testTag("save_reminder_button"),
         )
       }
     }

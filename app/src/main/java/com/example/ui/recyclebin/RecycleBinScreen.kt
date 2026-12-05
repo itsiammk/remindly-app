@@ -63,6 +63,7 @@ import com.example.ui.theme.GlassLevel
 import com.example.ui.theme.GlassPillButton
 import com.example.ui.theme.GlassSurface
 import com.example.ui.theme.LocalRemindlyPalette
+import com.example.ui.theme.RemindlyTokens
 import com.example.ui.theme.tabular
 import kotlinx.coroutines.launch
 
@@ -171,7 +172,7 @@ fun RecycleBinScreen(
         } else {
           LazyColumn(
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(horizontal = 20.dp, vertical = 12.dp),
+            contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 48.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
           ) {
             items(deleted, key = { it.id }) { reminder ->
@@ -202,7 +203,7 @@ fun RecycleBinScreen(
 
   if (confirmEmptyBin) {
     Dialog(onDismissRequest = { confirmEmptyBin = false }) {
-      GlassSurface(level = GlassLevel.DIALOG, shape = RoundedCornerShape(12.dp)) {
+      GlassSurface(level = GlassLevel.DIALOG, shape = RoundedCornerShape(RemindlyTokens.Radius.lg)) {
         Column(
           modifier = Modifier.fillMaxWidth().padding(22.dp),
           verticalArrangement = Arrangement.spacedBy(14.dp),
@@ -245,7 +246,7 @@ fun RecycleBinScreen(
   val deleteTarget = pendingPermanentDelete
   if (deleteTarget != null) {
     Dialog(onDismissRequest = { pendingPermanentDelete = null }) {
-      GlassSurface(level = GlassLevel.DIALOG, shape = RoundedCornerShape(12.dp)) {
+      GlassSurface(level = GlassLevel.DIALOG, shape = RoundedCornerShape(RemindlyTokens.Radius.lg)) {
         Column(
           modifier = Modifier.fillMaxWidth().padding(22.dp),
           verticalArrangement = Arrangement.spacedBy(14.dp),

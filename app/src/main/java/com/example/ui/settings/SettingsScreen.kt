@@ -32,9 +32,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
@@ -61,6 +61,7 @@ import androidx.compose.material.icons.outlined.TextFields
 import androidx.compose.material.icons.outlined.VerifiedUser
 import androidx.compose.material.icons.outlined.WarningAmber
 import androidx.compose.material.icons.outlined.Widgets
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material3.Icon
@@ -130,6 +131,7 @@ import com.example.ui.components.ReminderCard
 import com.example.ui.localization.LocalStrings
 import com.example.ui.theme.AmbientOrbBackground
 import com.example.ui.theme.AnimatedCheckmark
+import com.example.ui.theme.FadingSnapChipLazyRow
 import com.example.ui.theme.GlassIconButton
 import com.example.ui.theme.GlassLevel
 import com.example.ui.theme.GlassPillButton
@@ -318,39 +320,33 @@ fun SettingsScreen(
           }
         }
 
-        Column(
-          modifier =
-            Modifier.weight(1f)
-              .fillMaxWidth()
-              .verticalScroll(scrollState)
-              .padding(start = 20.dp, end = 20.dp, top = 4.dp, bottom = effectiveBottomPadding),
-          verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-
-        // Persistent top warning banner when permissions/reliability checks are incomplete
-        if (!reliabilityStatus.allCoreChecksPassed) {
+        // Persistent top warning banner pinned above scroll list when Notifications / Exact Alarm / Battery missing
+        if (!reliabilityStatus.allReliabilityChecksPassed) {
           GlassSurface(
             level = GlassLevel.CARD,
-            shape = RoundedCornerShape(16.dp),
+            shape = RoundedCornerShape(RemindlyTokens.Radius.card),
             tintOverlay = palette.warningColor,
             accentBorder = palette.warningColor.copy(alpha = 0.55f),
             onClick = onOpenReliabilityCheck,
-            modifier = Modifier.fillMaxWidth().testTag("settings_warning_banner"),
+            modifier =
+              Modifier.fillMaxWidth()
+                .padding(start = 20.dp, end = 20.dp, bottom = 10.dp)
+                .testTag("settings_warning_banner"),
           ) {
             Row(
-              modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
+              modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
               verticalAlignment = Alignment.CenterVertically,
-              horizontalArrangement = Arrangement.spacedBy(12.dp),
+              horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
               Icon(
                 imageVector = Icons.Outlined.WarningAmber,
                 contentDescription = null,
                 tint = palette.warningColor,
-                modifier = Modifier.size(22.dp),
+                modifier = Modifier.size(20.dp),
               )
               Text(
                 text = strings.settingsWarningBanner,
-                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
+                style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
                 color = palette.textPrimary,
                 modifier = Modifier.weight(1f),
               )
@@ -364,6 +360,15 @@ fun SettingsScreen(
             }
           }
         }
+
+        Column(
+          modifier =
+            Modifier.weight(1f)
+              .fillMaxWidth()
+              .verticalScroll(scrollState)
+              .padding(start = 20.dp, end = 20.dp, top = 4.dp),
+          verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
 
         // 1. APPEARANCE (expanded by default)
         SettingsCollapsibleSection(
@@ -379,7 +384,7 @@ fun SettingsScreen(
         ) {
           val systemDark = isSystemInDarkTheme()
 
-          // Theme Mode Carousel (wide cards + 2-line wrap so "Monochrome Light/Dark" never clips)
+          // Theme Mode Carousel (snap-scroll with right-edge fade + auto-scroll selected into view)
           Column(
             modifier = Modifier.fillMaxWidth().padding(vertical = 14.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -391,9 +396,10 @@ fun SettingsScreen(
               modifier = Modifier.padding(horizontal = 16.dp),
             )
 
-            LazyRow(
+            FadingSnapChipLazyRow(
+              selectedIndex = AppThemeMode.entries.indexOf(prefs.themeMode),
+              contentPadding = PaddingValues(start = 16.dp, end = 28.dp, top = 2.dp, bottom = 2.dp),
               horizontalArrangement = Arrangement.spacedBy(12.dp),
-              contentPadding = PaddingValues(horizontal = 16.dp, vertical = 2.dp),
             ) {
               items(AppThemeMode.entries, key = { it.name }) { mode ->
                 ThemeMiniPreviewCard(
@@ -442,11 +448,12 @@ fun SettingsScreen(
                 }
               }
 
-              FlowRow(
+              FadingSnapChipLazyRow(
+                selectedIndex = AppFontFamily.entries.indexOf(prefs.fontFamily),
+                contentPadding = PaddingValues(start = 0.dp, end = 24.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
               ) {
-                AppFontFamily.entries.forEach { font ->
+                items(AppFontFamily.entries, key = { it.name }) { font ->
                   val selected = prefs.fontFamily == font
                   val chipFontFamily = rememberAppFontFamily(font)
                   val chipFill by
@@ -471,9 +478,9 @@ fun SettingsScreen(
                     )
                   Box(
                     modifier =
-                      Modifier.clip(RoundedCornerShape(12.dp))
+                      Modifier.clip(RoundedCornerShape(RemindlyTokens.Radius.chip))
                         .background(chipFill)
-                        .border(1.dp, chipBorder, RoundedCornerShape(12.dp))
+                        .border(1.dp, chipBorder, RoundedCornerShape(RemindlyTokens.Radius.chip))
                         .clickable {
                           haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                           viewModel.setFontFamily(font)
@@ -498,68 +505,80 @@ fun SettingsScreen(
               }
             }
 
-            // Display Size Picker using FlowRow so "Extra Large" never wraps inside a cramped slot or clips
+            // Display Size Segmented Control (S / M / L / XL never clips or wraps, scales live below)
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-              Column {
+              Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+              ) {
+                Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+                  Text(
+                    text = strings.displaySizeTitle,
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = palette.textPrimary,
+                  )
+                  Text(
+                    text = strings.displaySizeSubtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = palette.textSecondary,
+                  )
+                }
                 Text(
-                  text = strings.displaySizeTitle,
-                  style = MaterialTheme.typography.bodyLarge,
-                  color = palette.textPrimary,
-                )
-                Text(
-                  text = strings.displaySizeSubtitle,
-                  style = MaterialTheme.typography.bodySmall,
-                  color = palette.textSecondary,
+                  text = prefs.displaySize.label,
+                  style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                  color = palette.primaryAccent,
                 )
               }
 
-              FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+              Row(
+                modifier =
+                  Modifier.fillMaxWidth()
+                    .clip(RoundedCornerShape(RemindlyTokens.Radius.chip))
+                    .background(palette.cardGlassBase.copy(alpha = if (palette.isDark) 0.14f else 0.55f))
+                    .border(1.dp, palette.glassBorderBottom, RoundedCornerShape(RemindlyTokens.Radius.chip))
+                    .padding(4.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
               ) {
                 AppDisplaySize.entries.forEach { sizeOption ->
                   val selected = prefs.displaySize == sizeOption
-                  val pillBg by
+                  val shortCode =
+                    when (sizeOption) {
+                      AppDisplaySize.SMALL -> "S"
+                      AppDisplaySize.MEDIUM -> "M"
+                      AppDisplaySize.LARGE -> "L"
+                      AppDisplaySize.EXTRA_LARGE -> "XL"
+                    }
+                  val segBrush =
+                    if (selected) palette.accentBrush
+                    else androidx.compose.ui.graphics.SolidColor(Color.Transparent)
+                  val segFg by
                     animateColorAsState(
-                      targetValue =
-                        if (selected) palette.primaryAccent
-                        else palette.cardGlassBase.copy(alpha = if (palette.isDark) 0.12f else 0.52f),
+                      targetValue = if (selected) palette.onAccentGradient else palette.textPrimary,
                       animationSpec = tween(160),
-                      label = "display_pill_bg",
-                    )
-                  val pillBorder by
-                    animateColorAsState(
-                      targetValue = if (selected) palette.primaryAccent else palette.glassBorderBottom,
-                      animationSpec = tween(160),
-                      label = "display_pill_border",
-                    )
-                  val pillFg by
-                    animateColorAsState(
-                      targetValue = if (selected) palette.onPrimaryAccent else palette.textPrimary,
-                      animationSpec = tween(160),
-                      label = "display_pill_fg",
+                      label = "display_seg_fg",
                     )
                   Box(
                     modifier =
-                      Modifier.clip(RoundedCornerShape(12.dp))
-                        .background(pillBg)
-                        .border(1.dp, pillBorder, RoundedCornerShape(12.dp))
+                      Modifier.weight(1f)
+                        .clip(RoundedCornerShape(RemindlyTokens.Radius.xs))
+                        .background(segBrush)
                         .clickable {
                           haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                           viewModel.setDisplaySize(sizeOption)
                         }
                         .minimumInteractiveComponentSize()
-                        .padding(horizontal = 14.dp, vertical = 10.dp)
+                        .padding(horizontal = 6.dp, vertical = 10.dp)
                         .testTag("display_size_${sizeOption.name.lowercase()}"),
                     contentAlignment = Alignment.Center,
                   ) {
                     Text(
-                      text = sizeOption.label,
+                      text = shortCode,
                       style =
-                        MaterialTheme.typography.labelMedium.copy(
+                        MaterialTheme.typography.labelLarge.copy(
                           fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
                         ),
-                      color = pillFg,
+                      color = segFg,
                       maxLines = 1,
                     )
                   }
@@ -971,12 +990,12 @@ fun SettingsScreen(
           SettingsNavigationRow(
             icon = Icons.Outlined.VerifiedUser,
             iconTint =
-              if (reliabilityStatus.allCoreChecksPassed) palette.primaryAccent
+              if (reliabilityStatus.allReliabilityChecksPassed) palette.primaryAccent
               else palette.dangerColor,
             title = strings.reliabilityRowTitle,
             subtitle =
-              if (reliabilityStatus.allCoreChecksPassed)
-                "Core permissions OK • View ${reliabilityStatus.manufacturerLabel} guide"
+              if (reliabilityStatus.allReliabilityChecksPassed)
+                "All reliability checks OK • View ${reliabilityStatus.manufacturerLabel} guide"
               else "Action needed for reliable alarms & battery setup",
             onClick = onOpenReliabilityCheck,
             modifier = Modifier.testTag("settings_reliability_row"),
@@ -1339,6 +1358,7 @@ fun SettingsScreen(
             }
           }
         }
+        Spacer(modifier = Modifier.height(effectiveBottomPadding))
         }
       }
 
@@ -1635,18 +1655,18 @@ private fun ThemeMiniPreviewCard(
         .padding(4.dp)
         .testTag("theme_mode_${mode.name.lowercase()}"),
   ) {
-    Box(
-      modifier =
-        Modifier.fillMaxWidth()
-          .height(98.dp)
-          .clip(RoundedCornerShape(12.dp))
-          .background(previewPalette.background)
-          .border(
-            width = if (selected) 2.dp else 1.dp,
-            color = borderColor,
-            shape = RoundedCornerShape(12.dp),
-          ),
-    ) {
+      Box(
+        modifier =
+          Modifier.fillMaxWidth()
+            .height(98.dp)
+            .clip(RoundedCornerShape(RemindlyTokens.Radius.sm))
+            .background(previewPalette.background)
+            .border(
+              width = if (selected) 2.dp else 1.dp,
+              color = borderColor,
+              shape = RoundedCornerShape(RemindlyTokens.Radius.sm),
+            ),
+      ) {
       Canvas(modifier = Modifier.fillMaxSize()) {
         drawCircle(
           brush =
@@ -1686,12 +1706,29 @@ private fun ThemeMiniPreviewCard(
                 .clip(RoundedCornerShape(4.dp))
                 .background(previewPalette.textPrimary.copy(alpha = 0.75f)),
           )
-          Box(
-            modifier =
-              Modifier.size(14.dp)
-                .clip(RoundedCornerShape(4.dp))
-                .background(previewPalette.primaryAccent),
-          )
+          if (selected) {
+            Box(
+              modifier =
+                Modifier.size(18.dp)
+                  .clip(CircleShape)
+                  .background(palette.accentBrush),
+              contentAlignment = Alignment.Center,
+            ) {
+              Icon(
+                imageVector = Icons.Rounded.Check,
+                contentDescription = null,
+                tint = palette.onAccentGradient,
+                modifier = Modifier.size(11.dp),
+              )
+            }
+          } else {
+            Box(
+              modifier =
+                Modifier.size(14.dp)
+                  .clip(RoundedCornerShape(4.dp))
+                  .background(previewPalette.primaryAccent),
+            )
+          }
         }
 
         Box(

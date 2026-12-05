@@ -13,15 +13,27 @@ import com.example.data.preferences.PreferencesRepository
 import com.example.data.repository.ReminderRepository
 import com.example.domain.contacts.buildContactBirthdayCandidates
 import com.example.domain.contacts.parseContactBirthdayString
+import com.example.domain.model.AppDisplaySize
 import com.example.domain.model.AppThemeMode
 import com.example.domain.model.Reminder
 import com.example.domain.model.ReminderCategory
 import com.example.domain.model.RepeatRuleType
+import com.example.domain.model.UserPreferences
 import com.example.domain.time.IstDate
+import com.example.domain.time.RecurrenceCalculator
 import com.example.ui.components.avatarColorsFor
+import com.example.ui.components.extractAvatarGrapheme
+import com.example.ui.editor.ReminderEditorViewModel
+import androidx.lifecycle.ViewModelStore
 import com.example.ui.theme.RemindlyTokens
 import com.example.ui.theme.visualPaletteFor
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.test.setMain
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -276,15 +288,32 @@ class StaffUpgradeTests {
   }
 
   @Test
-  fun `design tokens meet WCAG 4_5 contrast and hash avatar colors are deterministic`() {
+  fun `design tokens meet WCAG 4_5 contrast across Midnight Glass and Light Twin`() {
     val c = RemindlyTokens.ColorTokens
-    assertTrue(contrastRatio(c.AuroraTextPrimary, c.AuroraBackground) >= 4.5)
-    assertTrue(contrastRatio(c.AuroraTextSecondary, c.AuroraBackground) >= 4.5)
-    assertTrue(contrastRatio(c.AuroraOnAccent, c.AuroraAccent) >= 4.5)
+    val midnight = visualPaletteFor(AppThemeMode.AURORA, systemDark = true)
+    assertEquals("Midnight Glass", AppThemeMode.AURORA.label)
+    assertTrue(contrastRatio(midnight.textPrimary, midnight.background) >= 4.5)
+    assertTrue(contrastRatio(midnight.textSecondary, midnight.background) >= 4.5)
+    assertTrue(contrastRatio(midnight.textPrimary, c.MidnightCard) >= 4.5)
+    assertTrue(contrastRatio(midnight.textSecondary, c.MidnightCard) >= 4.5)
+    assertTrue(contrastRatio(midnight.textPrimary, c.MidnightBar) >= 4.5)
+    assertTrue(contrastRatio(midnight.textPrimary, c.MidnightDialog) >= 4.5)
+    assertTrue(contrastRatio(midnight.textDisabled, midnight.disabledContainer) >= 4.5)
+    assertTrue(contrastRatio(midnight.onAccentGradient, midnight.accentGradientStart) >= 4.5)
+    assertTrue(contrastRatio(midnight.onAccentGradient, midnight.accentGradientEnd) >= 4.5)
+    assertTrue(contrastRatio(midnight.onPrimaryAccent, midnight.primaryAccent) >= 4.5)
 
     val light = visualPaletteFor(AppThemeMode.MONOCHROME_LIGHT, systemDark = false)
+    assertEquals("Light Twin", AppThemeMode.MONOCHROME_LIGHT.label)
     assertTrue(contrastRatio(light.textPrimary, light.background) >= 4.5)
     assertTrue(contrastRatio(light.textSecondary, light.background) >= 4.5)
+    assertTrue(contrastRatio(light.textPrimary, c.LightCard) >= 4.5)
+    assertTrue(contrastRatio(light.textSecondary, c.LightCard) >= 4.5)
+    assertTrue(contrastRatio(light.textPrimary, c.LightBar) >= 4.5)
+    assertTrue(contrastRatio(light.textDisabled, light.disabledContainer) >= 4.5)
+    assertTrue(contrastRatio(light.onPrimaryAccent, light.primaryAccent) >= 4.5)
+    assertTrue(contrastRatio(light.onAccentGradient, light.accentGradientStart) >= 4.5)
+    assertTrue(contrastRatio(light.onAccentGradient, light.accentGradientEnd) >= 4.5)
 
     c.DarkAvatarPairs.forEach { (bg, fg) -> assertTrue(contrastRatio(fg, bg) >= 4.5) }
     c.LightAvatarPairs.forEach { (bg, fg) -> assertTrue(contrastRatio(fg, bg) >= 4.5) }
@@ -293,6 +322,75 @@ class StaffUpgradeTests {
     val a2 = avatarColorsFor("Priya Sharma", isDark = true)
     assertEquals(a1, a2)
     assertNotEquals(Color.Transparent, a1.first)
+    assertEquals("प्रि", extractAvatarGrapheme("प्रिया शर्मा"))
+    assertEquals("रा", extractAvatarGrapheme("राहुल"))
+  }
+
+  @OptIn(ExperimentalCoroutinesApi::class)
+  @Test
+  fun `default display size is Medium and editor leaves date unset until picked without forced year`() = runTest {
+    val defaultPrefs = UserPreferences()
+    assertEquals(AppDisplaySize.MEDIUM, defaultPrefs.displaySize)
+    assertEquals(AppThemeMode.AURORA, defaultPrefs.themeMode)
+
+    val testDispatcher = UnconfinedTestDispatcher(testScheduler)
+    Dispatchers.setMain(testDispatcher)
+    val db =
+      Room.inMemoryDatabaseBuilder(context, RemindlyDatabase::class.java)
+        .allowMainThreadQueries()
+        .build()
+    val vmStore = ViewModelStore()
+    try {
+      val prefsRepo = PreferencesRepository(context)
+      val repo = ReminderRepository(db.reminderDao(), prefsRepo)
+      val vm = ReminderEditorViewModel(reminderId = null, reminderRepository = repo, preferencesRepository = prefsRepo)
+      vmStore.put("editor_vm", vm)
+
+      val loadedState = vm.uiState.first { !it.isLoading }
+      assertFalse(loadedState.hasCustomDate)
+      assertFalse(loadedState.yearKnown)
+      assertEquals(ReminderCategory.BIRTHDAY, loadedState.category)
+
+      // Switching category before date picked keeps hasCustomDate == false and birthday/anniversary yearKnown == false
+      vm.onCategorySelected(ReminderCategory.ANNIVERSARY)
+      assertFalse(vm.uiState.value.hasCustomDate)
+      assertFalse(vm.uiState.value.yearKnown)
+
+      // Picking Dec 5 without year leaves yearKnown == false and previewOccurrence strictly future matching Dec 5
+      vm.onBirthdayDateSelected(month = 12, day = 5, yearKnown = false, year = 1995)
+      val picked = vm.uiState.value
+      assertTrue(picked.hasCustomDate)
+      assertFalse(picked.yearKnown)
+      val now = IstDate(2026, 12, 6).toEpochMillis(9, 0)
+      val nextOcc = picked.previewOccurrenceMillis(now)
+      assertTrue(nextOcc > now)
+      val nextDate = IstDate.fromEpochMillis(nextOcc)
+      assertEquals(12, nextDate.month)
+      assertEquals(5, nextDate.day)
+      assertEquals(2027, nextDate.year)
+    } finally {
+      vmStore.clear()
+      Dispatchers.resetMain()
+      db.close()
+    }
+  }
+
+  @Test
+  fun `calendar day map returns all 4+ events to trigger overflow indicator`() {
+    val events =
+      (1..4).map { idx ->
+        Reminder(
+          id = idx.toLong(),
+          title = "Event $idx",
+          category = ReminderCategory.BIRTHDAY,
+          anchorYear = 1995,
+          anchorMonth = 12,
+          anchorDay = 15,
+          repeatRule = RepeatRuleType.YEARLY,
+        )
+      }
+    val map = RecurrenceCalculator.remindersByDayInMonth(events, year = 2026, month = 12, defaultHour = 9, defaultMinute = 0)
+    assertEquals(4, map[15]?.size)
   }
 
   private fun contrastRatio(fg: Color, bg: Color): Double {

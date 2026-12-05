@@ -66,6 +66,7 @@ import com.example.ui.setup.ReliabilityCheckScreen
 import com.example.ui.theme.FloatingGlassBottomBar
 import com.example.ui.theme.LocalVisualPerformance
 import com.example.ui.theme.MainNavTab
+import com.example.ui.theme.RemindlyTokens
 import kotlinx.coroutines.launch
 
 object RemindlyRoutes {
@@ -73,7 +74,6 @@ object RemindlyRoutes {
   const val RELIABILITY = "reliability?fromOnboarding={fromOnboarding}"
   const val HOME = "home"
   const val EDITOR = "editor?reminderId={reminderId}"
-  const val SETTINGS = "settings"
   const val BACKUP = "backup"
   const val HISTORY = "history"
   const val RECYCLE_BIN = "recycle_bin"
@@ -359,7 +359,7 @@ fun RemindlyNavHost(
                   },
                   onScrolledChanged = { scrolled -> settingsScrolled = scrolled },
                   showBackButton = false,
-                  extraBottomPadding = 128.dp,
+                  extraBottomPadding = RemindlyTokens.Spacing.bottomNavClearance,
                 )
               }
             }
@@ -473,38 +473,6 @@ fun RemindlyNavHost(
       )
     }
 
-    composable(route = RemindlyRoutes.SETTINGS) {
-      val settingsViewModel: SettingsViewModel =
-        viewModel(
-          factory =
-            SettingsViewModel.factory(
-              context = context,
-              preferencesRepository = container.preferencesRepository,
-              reminderRepository = container.reminderRepository,
-              scheduler = container.scheduler,
-            )
-        )
-      SettingsScreen(
-        viewModel = settingsViewModel,
-        onNavigateBack = { navController.popBackStack() },
-        onOpenReliabilityCheck = {
-          navController.navigate(RemindlyRoutes.reliability(fromOnboarding = false))
-        },
-        onOpenBackupShare = {
-          navController.navigate(RemindlyRoutes.BACKUP)
-        },
-        onOpenHistory = {
-          navController.navigate(RemindlyRoutes.HISTORY)
-        },
-        onOpenRecycleBin = {
-          navController.navigate(RemindlyRoutes.RECYCLE_BIN)
-        },
-        onReplayOnboarding = {
-          navController.navigate(RemindlyRoutes.ONBOARDING)
-        },
-      )
-    }
-
     composable(route = RemindlyRoutes.HISTORY) {
       val historyViewModel: HistoryViewModel =
         viewModel(factory = HistoryViewModel.factory(container.reminderRepository))
@@ -569,7 +537,7 @@ fun RemindlyNavHost(
 
   SnackbarHost(
     hostState = globalSnackbarHostState,
-    modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 112.dp),
+    modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = RemindlyTokens.Spacing.bottomNavClearance),
   )
   }
 }

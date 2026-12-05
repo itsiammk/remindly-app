@@ -24,6 +24,9 @@ data class ReliabilityStatus(
 ) {
   val allCoreChecksPassed: Boolean
     get() = notificationsEnabled && exactAlarmsAllowed && fullScreenIntentAllowed
+
+  val allReliabilityChecksPassed: Boolean
+    get() = notificationsEnabled && exactAlarmsAllowed && fullScreenIntentAllowed && batteryUnrestricted
 }
 
 data class OemBatteryGuide(
