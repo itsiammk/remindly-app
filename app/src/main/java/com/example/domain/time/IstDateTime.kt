@@ -6,19 +6,44 @@ import java.util.GregorianCalendar
 import java.util.TimeZone
 
 /**
- * Pure Indian Standard Time (Asia/Kolkata, UTC+05:30) date/time helpers.
- * Compatible with API 24+ without desugaring overhead and completely independent of device timezone.
+ * Device-timezone-aware calendar and civil date/time utilities (API 24+ compatible).
+ * Uses pure civil EpochDay arithmetic for calendar day deltas so 23h/25h DST transitions
+ * and timezone shifts never cause off-by-one counts.
  */
-object IstTimeZone {
-  val zone: TimeZone = TimeZone.getTimeZone("Asia/Kolkata")
+object AppTimeZone {
+  fun defaultZone(): TimeZone = TimeZone.getDefault()
 
-  fun calendar(epochMillis: Long? = null): GregorianCalendar =
+  fun calendar(
+    epochMillis: Long? = null,
+    zone: TimeZone = defaultZone(),
+  ): GregorianCalendar =
     GregorianCalendar(zone).apply {
       isLenient = false
       if (epochMillis != null) {
         timeInMillis = epochMillis
       }
     }
+
+  fun millisUntilNextMidnight(
+    nowMillis: Long = System.currentTimeMillis(),
+    zone: TimeZone = defaultZone(),
+  ): Long {
+    val tomorrowStart = IstDate.today(nowMillis, zone).plusDays(1).toEpochMillis(0, 0, zone)
+    return (tomorrowStart - nowMillis).coerceAtLeast(1_000L)
+  }
+}
+
+/**
+ * Legacy accessor preserved for source compatibility across callers; delegates to device timezone.
+ */
+object IstTimeZone {
+  val zone: TimeZone
+    get() = AppTimeZone.defaultZone()
+
+  fun calendar(
+    epochMillis: Long? = null,
+    zone: TimeZone = AppTimeZone.defaultZone(),
+  ): GregorianCalendar = AppTimeZone.calendar(epochMillis, zone)
 }
 
 data class IstDate(
@@ -39,14 +64,37 @@ data class IstDate(
     return day.compareTo(other.day)
   }
 
-  fun weekday(): Weekday {
-    val cal = toCalendar(0, 0)
+  /**
+   * Pure proleptic Gregorian civil day number (1970-01-01 == 0) via Howard Hinnant's algorithm.
+   * Immune to DST length variations or timezone offset changes.
+   */
+  fun toEpochDay(): Long {
+    var y = year.toLong()
+    val m = month.toLong()
+    val d = day.toLong()
+    y -= if (m <= 2L) 1L else 0L
+    val era = Math.floorDiv(y, 400L)
+    val yoe = y - era * 400L
+    val doy = (153L * (m + if (m > 2L) -3L else 9L) + 2L) / 5L + d - 1L
+    val doe = yoe * 365L + yoe / 4L - yoe / 100L + doy
+    return era * 146097L + doe - 719468L
+  }
+
+  fun weekday(zone: TimeZone = AppTimeZone.defaultZone()): Weekday {
+    val cal = toCalendar(12, 0, zone)
     return Weekday.fromCalendarDayOfWeek(cal.get(Calendar.DAY_OF_WEEK))
   }
 
   fun plusDays(days: Int): IstDate {
-    val cal = toCalendar(12, 0)
-    cal.add(Calendar.DAY_OF_MONTH, days)
+    val cal =
+      GregorianCalendar(TimeZone.getTimeZone("UTC")).apply {
+        clear()
+        set(Calendar.YEAR, year)
+        set(Calendar.MONTH, month - 1)
+        set(Calendar.DAY_OF_MONTH, day)
+        set(Calendar.HOUR_OF_DAY, 12)
+        add(Calendar.DAY_OF_MONTH, days)
+      }
     return IstDate(
       year = cal.get(Calendar.YEAR),
       month = cal.get(Calendar.MONTH) + 1,
@@ -68,13 +116,7 @@ data class IstDate(
     return IstDate(targetYear, month, clampedDay)
   }
 
-  fun daysUntil(other: IstDate): Int {
-    val startCal = toCalendar(0, 0)
-    val endCal = other.toCalendar(0, 0)
-    val diffMillis = endCal.timeInMillis - startCal.timeInMillis
-    // IST has no DST, so every calendar day is exactly 86,400,000 ms
-    return (diffMillis / MILLIS_PER_DAY).toInt()
-  }
+  fun daysUntil(other: IstDate): Int = (other.toEpochDay() - this.toEpochDay()).toInt()
 
   fun formatShort(): String = "$day ${MONTH_NAMES[month - 1]} $year"
 
@@ -91,10 +133,18 @@ data class IstDate(
 
   fun formatDayMonth(): String = "$day ${MONTH_NAMES[month - 1]}"
 
-  fun toEpochMillis(hour: Int, minute: Int): Long = toCalendar(hour, minute).timeInMillis
+  fun toEpochMillis(
+    hour: Int,
+    minute: Int,
+    zone: TimeZone = AppTimeZone.defaultZone(),
+  ): Long = toCalendar(hour, minute, zone).timeInMillis
 
-  private fun toCalendar(hour: Int, minute: Int): GregorianCalendar =
-    GregorianCalendar(IstTimeZone.zone).apply {
+  private fun toCalendar(
+    hour: Int,
+    minute: Int,
+    zone: TimeZone = AppTimeZone.defaultZone(),
+  ): GregorianCalendar =
+    GregorianCalendar(zone).apply {
       clear()
       set(Calendar.YEAR, year)
       set(Calendar.MONTH, month - 1)
@@ -106,7 +156,6 @@ data class IstDate(
     }
 
   companion object {
-    private const val MILLIS_PER_DAY = 86_400_000L
     private val MONTH_NAMES =
       listOf("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
     private val FULL_MONTH_NAMES =
@@ -125,10 +174,16 @@ data class IstDate(
         "December",
       )
 
-    fun today(nowMillis: Long = System.currentTimeMillis()): IstDate = fromEpochMillis(nowMillis)
+    fun today(
+      nowMillis: Long = System.currentTimeMillis(),
+      zone: TimeZone = AppTimeZone.defaultZone(),
+    ): IstDate = fromEpochMillis(nowMillis, zone)
 
-    fun fromEpochMillis(epochMillis: Long): IstDate {
-      val cal = IstTimeZone.calendar(epochMillis)
+    fun fromEpochMillis(
+      epochMillis: Long,
+      zone: TimeZone = AppTimeZone.defaultZone(),
+    ): IstDate {
+      val cal = AppTimeZone.calendar(epochMillis, zone)
       return IstDate(
         year = cal.get(Calendar.YEAR),
         month = cal.get(Calendar.MONTH) + 1,
@@ -175,8 +230,11 @@ data class IstTime(
   }
 
   companion object {
-    fun fromEpochMillis(epochMillis: Long): IstTime {
-      val cal = IstTimeZone.calendar(epochMillis)
+    fun fromEpochMillis(
+      epochMillis: Long,
+      zone: TimeZone = AppTimeZone.defaultZone(),
+    ): IstTime {
+      val cal = AppTimeZone.calendar(epochMillis, zone)
       return IstTime(
         hour = cal.get(Calendar.HOUR_OF_DAY),
         minute = cal.get(Calendar.MINUTE),
@@ -190,7 +248,8 @@ data class IstDateTime(
   val time: IstTime,
 ) : Comparable<IstDateTime> {
 
-  fun toEpochMillis(): Long = date.toEpochMillis(time.hour, time.minute)
+  fun toEpochMillis(zone: TimeZone = AppTimeZone.defaultZone()): Long =
+    date.toEpochMillis(time.hour, time.minute, zone)
 
   override fun compareTo(other: IstDateTime): Int {
     val dateCmp = date.compareTo(other.date)
@@ -199,10 +258,13 @@ data class IstDateTime(
   }
 
   companion object {
-    fun fromEpochMillis(epochMillis: Long): IstDateTime =
+    fun fromEpochMillis(
+      epochMillis: Long,
+      zone: TimeZone = AppTimeZone.defaultZone(),
+    ): IstDateTime =
       IstDateTime(
-        date = IstDate.fromEpochMillis(epochMillis),
-        time = IstTime.fromEpochMillis(epochMillis),
+        date = IstDate.fromEpochMillis(epochMillis, zone),
+        time = IstTime.fromEpochMillis(epochMillis, zone),
       )
   }
 }

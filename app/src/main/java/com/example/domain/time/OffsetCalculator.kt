@@ -3,12 +3,13 @@ package com.example.domain.time
 import com.example.domain.model.DeliveryChannel
 import com.example.domain.model.OffsetType
 import com.example.domain.model.ReminderOffset
+import java.util.TimeZone
 
 data class PlannedOffsetFire(
   val offset: ReminderOffset,
   val fireAtMillis: Long,
   val isFallback: Boolean,
-  val isConditionalFallback: Boolean, // true when an earlier non-fallback offset will fire before 8 AM
+  val isConditionalFallback: Boolean,
   val label: String,
 )
 
@@ -21,6 +22,7 @@ object OffsetCalculator {
   fun labelFor(
     offset: ReminderOffset,
     effectiveTime: IstTime? = null,
+    zone: TimeZone = AppTimeZone.defaultZone(),
   ): String =
     when (offset.offsetType) {
       OffsetType.MINUTES_BEFORE ->
@@ -38,7 +40,7 @@ object OffsetCalculator {
       OffsetType.EXACT_DATE_TIME -> {
         val ts = offset.exactEpochMillis
         if (ts != null) {
-          "${IstDate.fromEpochMillis(ts).formatCompactWithWeekday()} • ${IstTime.fromEpochMillis(ts).format12Hour()}"
+          "${IstDate.fromEpochMillis(ts, zone).formatCompactWithWeekday(IstDate.today(zone = zone).year)} • ${IstTime.fromEpochMillis(ts, zone).format12Hour()}"
         } else {
           "Custom date & time"
         }
@@ -47,7 +49,7 @@ object OffsetCalculator {
     }
 
   /**
-   * Collapses any duplicate preset or identical custom offset rows (Bug A3 safeguard),
+   * Collapses any duplicate preset or identical custom offset rows,
    * preferring enabled state if duplicate entries exist for the same slot.
    */
   fun deduplicateOffsets(offsets: List<ReminderOffset>): List<ReminderOffset> {
@@ -83,6 +85,7 @@ object OffsetCalculator {
   fun computeFireTimeMillis(
     offset: ReminderOffset,
     occurrenceMillis: Long,
+    zone: TimeZone = AppTimeZone.defaultZone(),
   ): Long? {
     if (!offset.isEnabled) return null
     return when (offset.offsetType) {
@@ -93,7 +96,7 @@ object OffsetCalculator {
       OffsetType.DAYS_BEFORE ->
         occurrenceMillis - offset.offsetValue.coerceAtLeast(0) * MILLIS_PER_DAY
       OffsetType.EXACT_DATE_TIME -> offset.exactEpochMillis
-      OffsetType.FALLBACK_8AM -> IstDate.fromEpochMillis(occurrenceMillis).toEpochMillis(8, 0)
+      OffsetType.FALLBACK_8AM -> IstDate.fromEpochMillis(occurrenceMillis, zone).toEpochMillis(8, 0, zone)
     }
   }
 
@@ -105,26 +108,27 @@ object OffsetCalculator {
     offsets: List<ReminderOffset>,
     occurrenceMillis: Long,
     nowMillis: Long = System.currentTimeMillis(),
+    zone: TimeZone = AppTimeZone.defaultZone(),
   ): List<PlannedOffsetFire> {
     val nonFallbackFires =
       offsets
         .filter { it.isEnabled && it.offsetType != OffsetType.FALLBACK_8AM }
         .mapNotNull { offset ->
-          val fireAt = computeFireTimeMillis(offset, occurrenceMillis) ?: return@mapNotNull null
+          val fireAt = computeFireTimeMillis(offset, occurrenceMillis, zone) ?: return@mapNotNull null
           if (fireAt <= nowMillis) return@mapNotNull null
           PlannedOffsetFire(
             offset = offset,
             fireAtMillis = fireAt,
             isFallback = false,
             isConditionalFallback = false,
-            label = labelFor(offset),
+            label = labelFor(offset, zone = zone),
           )
         }
 
     val fallbackOffset = offsets.firstOrNull { it.isEnabled && it.offsetType == OffsetType.FALLBACK_8AM }
     val fallbackFire =
       if (fallbackOffset != null) {
-        val fireAt = computeFireTimeMillis(fallbackOffset, occurrenceMillis)
+        val fireAt = computeFireTimeMillis(fallbackOffset, occurrenceMillis, zone)
         if (fireAt != null && fireAt > nowMillis) {
           val hasEarlierScheduled = nonFallbackFires.any { it.fireAtMillis < fireAt }
           PlannedOffsetFire(
@@ -150,12 +154,15 @@ object OffsetCalculator {
   }
 
   /**
-   * Builds a readable IST timestamp + channel summary for live preview UI.
+   * Builds a readable local timestamp + channel summary for live preview UI (zero timezone jargon).
    */
-  fun formatFirePreview(planned: PlannedOffsetFire): String {
-    val date = IstDate.fromEpochMillis(planned.fireAtMillis).formatShort()
-    val time = IstTime.fromEpochMillis(planned.fireAtMillis).format12Hour()
+  fun formatFirePreview(
+    planned: PlannedOffsetFire,
+    zone: TimeZone = AppTimeZone.defaultZone(),
+  ): String {
+    val date = IstDate.fromEpochMillis(planned.fireAtMillis, zone).formatShort()
+    val time = IstTime.fromEpochMillis(planned.fireAtMillis, zone).format12Hour()
     val mode = if (planned.offset.deliveryChannel == DeliveryChannel.ALARM) "Alarm" else "Notify"
-    return "$date • $time IST ($mode)"
+    return "$date • $time ($mode)"
   }
 }

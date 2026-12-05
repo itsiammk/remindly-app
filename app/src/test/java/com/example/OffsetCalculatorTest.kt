@@ -83,7 +83,8 @@ class OffsetCalculatorTest {
     assertEquals(IstDate(2026, 11, 17).toEpochMillis(15, 30), planned[0].fireAtMillis)
     assertEquals("3 days before", planned[0].label)
     assertEquals(customExactMillis, planned[1].fireAtMillis)
-    assertTrue(OffsetCalculator.formatFirePreview(planned[0]).contains("IST (Alarm)"))
+    assertTrue(OffsetCalculator.formatFirePreview(planned[0]).contains("(Alarm)"))
+    assertFalse(OffsetCalculator.formatFirePreview(planned[0]).contains("IST"))
   }
 
   @Test

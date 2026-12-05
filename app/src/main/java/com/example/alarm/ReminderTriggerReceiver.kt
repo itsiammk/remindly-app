@@ -229,8 +229,8 @@ class ReminderTriggerReceiver : BroadcastReceiver() {
         ReminderCategory.OTHER -> "Reminder"
       }
     val prefix =
-      if (offsetLabel.isNotBlank()) "$categoryLabel • $offsetLabel • $timeLabel IST"
-      else "$categoryLabel • $timeLabel IST"
+      if (offsetLabel.isNotBlank()) "$categoryLabel • $offsetLabel • $timeLabel"
+      else "$categoryLabel • $timeLabel"
     val contentText = if (note.isNotBlank()) "$prefix • $note" else prefix
 
     val notification =

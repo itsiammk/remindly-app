@@ -7,6 +7,7 @@ import com.example.domain.model.Reminder
 import com.example.domain.model.ReminderCategory
 import com.example.domain.model.ReminderOffset
 import com.example.domain.model.RepeatRuleType
+import com.example.domain.time.AppTimeZone
 import org.json.JSONArray
 import org.json.JSONObject
 import java.security.SecureRandom
@@ -48,7 +49,7 @@ sealed interface RemindParseResult {
 object RemindBackupCodec {
 
   const val FORMAT_ID = "com.remindly.backup"
-  const val CURRENT_VERSION = 1
+  const val CURRENT_VERSION = 2
   const val TIMEZONE_IST = "Asia/Kolkata"
 
   private const val KDF_SHA256 = "PBKDF2WithHmacSHA256"
@@ -61,6 +62,7 @@ object RemindBackupCodec {
     reminders: List<Reminder>,
     password: String? = null,
     exportedAtMillis: Long = System.currentTimeMillis(),
+    timezoneId: String = AppTimeZone.defaultZone().id,
   ): String {
     val remindersArray = JSONArray()
     reminders.forEach { remindersArray.put(reminderToJson(it)) }
@@ -71,7 +73,7 @@ object RemindBackupCodec {
         put("format", FORMAT_ID)
         put("version", CURRENT_VERSION)
         put("exportedAtMillis", exportedAtMillis)
-        put("timezone", TIMEZONE_IST)
+        put("timezone", timezoneId)
       }
 
     if (cleanPassword == null) {
@@ -120,7 +122,7 @@ object RemindBackupCodec {
     }
 
     val exportedAtMillis = root.optLong("exportedAtMillis", System.currentTimeMillis())
-    val timezone = root.optString("timezone", TIMEZONE_IST)
+    val timezone = root.optString("timezone", AppTimeZone.defaultZone().id)
     val encrypted = root.optBoolean("encrypted", false)
 
     if (encrypted) {
@@ -284,6 +286,9 @@ object RemindBackupCodec {
       if (reminder.activeOverrideOriginalEpochMillis != null) {
         put("activeOverrideOriginalEpochMillis", reminder.activeOverrideOriginalEpochMillis)
       }
+      if (reminder.wishedForYear != null) {
+        put("wishedForYear", reminder.wishedForYear)
+      }
       put("offsets", offsetsJson)
     }
   }
@@ -325,6 +330,12 @@ object RemindBackupCodec {
       val activeOverride =
         if (obj.has("activeOverrideOriginalEpochMillis") && !obj.isNull("activeOverrideOriginalEpochMillis")) {
           obj.optLong("activeOverrideOriginalEpochMillis")
+        } else {
+          null
+        }
+      val wishedForYear =
+        if (obj.has("wishedForYear") && !obj.isNull("wishedForYear")) {
+          obj.optInt("wishedForYear")
         } else {
           null
         }
@@ -381,6 +392,7 @@ object RemindBackupCodec {
           nextOccurrenceEpochMillis = nextOccurrence,
           lastCompletedOccurrenceEpochMillis = lastCompleted,
           activeOverrideOriginalEpochMillis = activeOverride,
+          wishedForYear = wishedForYear,
           offsets = parsedOffsets,
         )
     }

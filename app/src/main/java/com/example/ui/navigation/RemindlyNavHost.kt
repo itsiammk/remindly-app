@@ -17,6 +17,9 @@ import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -43,10 +46,12 @@ import com.example.domain.time.IstDate
 import com.example.ui.backup.BackupShareScreen
 import com.example.ui.backup.BackupShareViewModel
 import com.example.ui.calendar.CalendarScreen
+import com.example.ui.components.ContactsBirthdayImportFlow
 import com.example.ui.editor.BulkReminderViewModel
 import com.example.ui.editor.ReminderEditorScreen
 import com.example.ui.editor.ReminderEditorSheetOverlay
 import com.example.ui.editor.ReminderEditorViewModel
+import com.example.ui.localization.LocalStrings
 import com.example.ui.history.HistoryScreen
 import com.example.ui.history.HistoryViewModel
 import com.example.ui.home.HomeScreen
@@ -103,11 +108,14 @@ fun RemindlyNavHost(
   val navController = rememberNavController()
   val scope = rememberCoroutineScope()
   val context = LocalContext.current
+  val strings = LocalStrings.current
+  val globalSnackbarHostState = remember { SnackbarHostState() }
   var pendingDeletedFromEditor by remember { mutableStateOf<Pair<Long, String>?>(null) }
 
   var selectedMainTab by remember { mutableStateOf(MainNavTab.HOME) }
   var editorSheetRequest by remember { mutableStateOf<EditorSheetRequest?>(null) }
   var editorNonce by remember { mutableIntStateOf(0) }
+  var showContactsImportFlow by remember { mutableStateOf(false) }
 
   val startDestination =
     remember(initialOnboardingCompleted) {
@@ -151,6 +159,7 @@ fun RemindlyNavHost(
     }
   }
 
+  Box(modifier = Modifier.fillMaxSize()) {
   NavHost(
     navController = navController,
     startDestination = startDestination,
@@ -166,16 +175,27 @@ fun RemindlyNavHost(
     },
   ) {
     composable(route = RemindlyRoutes.ONBOARDING) {
+      fun completeOnboardingAndOpenHome() {
+        scope.launch { container.preferencesRepository.setOnboardingCompleted(true) }
+        selectedMainTab = MainNavTab.HOME
+        navController.navigate(RemindlyRoutes.HOME) {
+          popUpTo(RemindlyRoutes.ONBOARDING) { inclusive = true }
+        }
+      }
       OnboardingScreen(
         onFinishToPermissions = {
           navController.navigate(RemindlyRoutes.reliability(fromOnboarding = true))
         },
         onSkipToHome = {
-          scope.launch { container.preferencesRepository.setOnboardingCompleted(true) }
-          selectedMainTab = MainNavTab.HOME
-          navController.navigate(RemindlyRoutes.HOME) {
-            popUpTo(RemindlyRoutes.ONBOARDING) { inclusive = true }
-          }
+          completeOnboardingAndOpenHome()
+        },
+        onAddFirstBirthday = {
+          completeOnboardingAndOpenHome()
+          openEditorSheet(null, initialBulkMode = false)
+        },
+        onImportContacts = {
+          completeOnboardingAndOpenHome()
+          showContactsImportFlow = true
         },
       )
     }
@@ -216,6 +236,8 @@ fun RemindlyNavHost(
             HomeViewModel.factory(
               reminderRepository = container.reminderRepository,
               preferencesRepository = container.preferencesRepository,
+              observeHomeRemindersUseCase = container.observeHomeRemindersUseCase,
+              markReminderWishedUseCase = container.markReminderWishedUseCase,
             )
         )
       val settingsViewModel: SettingsViewModel =
@@ -286,6 +308,7 @@ fun RemindlyNavHost(
                   viewModel = homeViewModel,
                   onAddReminder = { openEditorSheet(null, initialBulkMode = false) },
                   onBulkAddReminder = { openEditorSheet(null, initialBulkMode = true) },
+                  onImportContacts = { showContactsImportFlow = true },
                   onEditReminder = { id -> openEditorSheet(id) },
                   onOpenSettings = { selectedMainTab = MainNavTab.SETTINGS },
                   onOpenReliabilityCheck = {
@@ -349,6 +372,7 @@ fun RemindlyNavHost(
             },
             onAddClick = { openEditorSheet(null, initialBulkMode = false) },
             onAddBulkClick = { openEditorSheet(null, initialBulkMode = true) },
+            onImportContactsClick = { showContactsImportFlow = true },
             isScrolledDark = isNavbarScrolled,
             modifier = Modifier.align(Alignment.BottomCenter),
           )
@@ -379,6 +403,7 @@ fun RemindlyNavHost(
                     reminderRepository = container.reminderRepository,
                     preferencesRepository = container.preferencesRepository,
                     initialDate = activeRequest.initialDate,
+                    saveReminderUseCase = container.saveReminderUseCase,
                   ),
               )
             val bulkViewModel: BulkReminderViewModel? =
@@ -389,6 +414,7 @@ fun RemindlyNavHost(
                     BulkReminderViewModel.factory(
                       reminderRepository = container.reminderRepository,
                       preferencesRepository = container.preferencesRepository,
+                      bulkSaveRemindersUseCase = container.bulkSaveRemindersUseCase,
                     ),
                 )
               } else {
@@ -434,6 +460,7 @@ fun RemindlyNavHost(
               reminderId = reminderId,
               reminderRepository = container.reminderRepository,
               preferencesRepository = container.preferencesRepository,
+              saveReminderUseCase = container.saveReminderUseCase,
             )
         )
       ReminderEditorScreen(
@@ -505,6 +532,7 @@ fun RemindlyNavHost(
               reminderRepository = container.reminderRepository,
               preferencesRepository = container.preferencesRepository,
               scheduler = container.scheduler,
+              backupManager = container.reminderBackupManager,
             )
         )
       BackupShareScreen(
@@ -520,5 +548,28 @@ fun RemindlyNavHost(
         },
       )
     }
+  }
+
+  if (showContactsImportFlow) {
+    ContactsBirthdayImportFlow(
+      importUseCase = container.importContactsBirthdaysUseCase,
+      onDismiss = { showContactsImportFlow = false },
+      onImported = { count ->
+        if (count > 0) {
+          scope.launch {
+            globalSnackbarHostState.showSnackbar(strings.contactsImportedSnackbar(count))
+          }
+        }
+      },
+      onMessage = { message ->
+        scope.launch { globalSnackbarHostState.showSnackbar(message) }
+      },
+    )
+  }
+
+  SnackbarHost(
+    hostState = globalSnackbarHostState,
+    modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 112.dp),
+  )
   }
 }

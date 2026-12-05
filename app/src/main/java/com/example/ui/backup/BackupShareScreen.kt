@@ -325,7 +325,7 @@ fun BackupShareScreen(
                 val lastBackupText =
                   state.preferences.lastBackupEpochMillis?.let { ts ->
                     "Last backup: ${IstDate.fromEpochMillis(ts).formatShort()}"
-                  } ?: "Reminds Sundays at 10:00 AM IST if not backed up recently"
+                  } ?: "Reminds Sundays at 10:00 AM if not backed up recently"
                 Text(
                   text = lastBackupText,
                   style = MaterialTheme.typography.bodySmall,
@@ -777,7 +777,7 @@ private fun ImportSection(
                   overflow = TextOverflow.Ellipsis,
                 )
                 Text(
-                  text = "$date • $time IST • ${RecurrenceCalculator.repeatSummary(r)}",
+                  text = "$date • $time • ${RecurrenceCalculator.repeatSummary(r)}",
                   style = MaterialTheme.typography.bodySmall.tabular(),
                   color = palette.textSecondary.copy(alpha = 0.75f),
                 )

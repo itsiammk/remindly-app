@@ -337,7 +337,7 @@ private fun DeletedReminderCard(
             overflow = TextOverflow.Ellipsis,
           )
           Text(
-            text = "${strings.deletedAtPrefix} $deletedDate • $deletedTime IST • $repeatText",
+            text = "${strings.deletedAtPrefix} $deletedDate • $deletedTime • $repeatText",
             style = MaterialTheme.typography.bodySmall.tabular(),
             color = palette.textSecondary.copy(alpha = 0.78f),
             maxLines = 2,

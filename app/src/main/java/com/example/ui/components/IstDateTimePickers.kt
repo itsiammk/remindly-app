@@ -111,7 +111,7 @@ fun IstDatePickerDialog(
         ) {
           Column {
             Text(
-              text = "SELECT DATE (IST)",
+              text = "SELECT DATE",
               style = MaterialTheme.typography.titleSmall,
               color = palette.textSecondary,
             )
@@ -379,7 +379,7 @@ fun IstMonthCalendarGrid(
 @Composable
 fun IstTimePickerDialog(
   initialTime: IstTime,
-  title: String = "Select time (IST)",
+  title: String = "Select time",
   onTimeSelected: (IstTime) -> Unit,
   onDismiss: () -> Unit,
 ) {
@@ -422,7 +422,7 @@ fun IstTimePickerDialog(
           )
           Spacer(modifier = Modifier.height(4.dp))
           Text(
-            text = "${IstTime(resolved24Hour, selectedMinute).format12Hour()} IST",
+            text = IstTime(resolved24Hour, selectedMinute).format12Hour(),
             style = MaterialTheme.typography.headlineMedium.tabular(),
             color = palette.primaryAccent,
           )
@@ -588,6 +588,248 @@ private fun WheelPickerColumn(
           color = if (isCenter) palette.textPrimary else palette.textSecondary.copy(alpha = 0.55f),
           modifier = Modifier.alpha(if (isCenter) 1f else 0.72f),
         )
+      }
+    }
+  }
+}
+
+@Composable
+fun BirthdayMonthDayPickerDialog(
+  initialMonth: Int,
+  initialDay: Int,
+  initialYearKnown: Boolean,
+  initialYear: Int,
+  onSelected: (month: Int, day: Int, yearKnown: Boolean, year: Int) -> Unit,
+  onDismiss: () -> Unit,
+) {
+  val palette = LocalRemindlyPalette.current
+  val currentYear = remember { IstDate.today().year }
+  val yearsRange = remember(currentYear) { (1920..currentYear).toList() }
+
+  var selectedMonth by remember { mutableIntStateOf(initialMonth.coerceIn(1, 12)) }
+  var selectedDay by remember { mutableIntStateOf(initialDay.coerceIn(1, 31)) }
+  var yearKnown by remember { mutableStateOf(initialYearKnown) }
+  var selectedYear by remember {
+    mutableIntStateOf(initialYear.coerceIn(1920, currentYear))
+  }
+
+  val maxDaysInSelectedMonth =
+    remember(selectedMonth, yearKnown, selectedYear) {
+      if (yearKnown) IstDate.lastDayOfMonth(selectedYear, selectedMonth)
+      else IstDate.lastDayOfMonth(2024, selectedMonth) // Allow Feb 29 when birth year unknown
+    }
+  val clampedDay = selectedDay.coerceIn(1, maxDaysInSelectedMonth)
+  val dayItems = remember(maxDaysInSelectedMonth) { (1..maxDaysInSelectedMonth).map { it.toString() } }
+  val shortMonths =
+    remember {
+      listOf("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
+    }
+
+  Dialog(
+    onDismissRequest = onDismiss,
+    properties = DialogProperties(usePlatformDefaultWidth = false),
+  ) {
+    GlassSurface(
+      level = GlassLevel.DIALOG,
+      shape = RoundedCornerShape(24.dp),
+      modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp).widthIn(max = 420.dp),
+    ) {
+      Column(
+        modifier = Modifier.fillMaxWidth().padding(20.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
+      ) {
+        Row(
+          modifier = Modifier.fillMaxWidth(),
+          horizontalArrangement = Arrangement.SpaceBetween,
+          verticalAlignment = Alignment.CenterVertically,
+        ) {
+          Column {
+            Text(
+              text = "BIRTHDAY DATE",
+              style = MaterialTheme.typography.titleSmall,
+              color = palette.textSecondary,
+            )
+            Spacer(modifier = Modifier.height(4.dp))
+            Text(
+              text =
+                if (yearKnown) "$clampedDay ${shortMonths[selectedMonth - 1]} $selectedYear"
+                else "$clampedDay ${FULL_MONTH_NAMES[selectedMonth - 1]}",
+              style = MaterialTheme.typography.headlineSmall,
+              color = palette.textPrimary,
+            )
+          }
+          TextButton(
+            onClick = { yearKnown = !yearKnown },
+            modifier = Modifier.minimumInteractiveComponentSize(),
+          ) {
+            Text(
+              text = if (yearKnown) "Hide year" else "+ Add year",
+              style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+              color = palette.primaryAccent,
+            )
+          }
+        }
+
+        Box(
+          modifier = Modifier.fillMaxWidth().height(168.dp),
+          contentAlignment = Alignment.Center,
+        ) {
+          Box(
+            modifier =
+              Modifier.fillMaxWidth()
+                .height(48.dp)
+                .clip(RoundedCornerShape(12.dp))
+                .background(palette.primaryAccent.copy(alpha = 0.14f))
+                .border(1.dp, palette.primaryAccent.copy(alpha = 0.35f), RoundedCornerShape(12.dp)),
+          )
+
+          Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+          ) {
+            WheelPickerColumn(
+              items = shortMonths,
+              initialIndex = (selectedMonth - 1).coerceIn(0, 11),
+              onSelectedIndex = { idx ->
+                selectedMonth = idx + 1
+              },
+              modifier = Modifier.weight(1.1f),
+            )
+            WheelPickerColumn(
+              items = dayItems,
+              initialIndex = (clampedDay - 1).coerceIn(0, dayItems.lastIndex),
+              onSelectedIndex = { idx ->
+                selectedDay = idx + 1
+              },
+              modifier = Modifier.weight(0.9f),
+            )
+            if (yearKnown) {
+              WheelPickerColumn(
+                items = yearsRange.map { it.toString() },
+                initialIndex = (selectedYear - 1920).coerceIn(0, yearsRange.lastIndex),
+                onSelectedIndex = { idx ->
+                  selectedYear = yearsRange[idx]
+                },
+                modifier = Modifier.weight(1.1f),
+              )
+            }
+          }
+        }
+
+        Row(
+          modifier = Modifier.fillMaxWidth(),
+          horizontalArrangement = Arrangement.End,
+          verticalAlignment = Alignment.CenterVertically,
+        ) {
+          TextButton(
+            onClick = onDismiss,
+            modifier = Modifier.minimumInteractiveComponentSize(),
+          ) {
+            Text("Cancel", color = palette.textSecondary)
+          }
+          Spacer(modifier = Modifier.width(8.dp))
+          GlassPillButton(
+            text = "Select",
+            onClick = {
+              onSelected(selectedMonth, clampedDay, yearKnown, selectedYear)
+              onDismiss()
+            },
+            contentPadding = PaddingValues(horizontal = 24.dp, vertical = 12.dp),
+          )
+        }
+      }
+    }
+  }
+}
+
+@Composable
+fun CalendarWeekStrip(
+  selectedDate: IstDate,
+  today: IstDate,
+  dotColorsForDate: (IstDate) -> List<Color>,
+  onDateSelected: (IstDate) -> Unit,
+  modifier: Modifier = Modifier,
+) {
+  val palette = LocalRemindlyPalette.current
+  val haptic = LocalHapticFeedback.current
+  val weekStart = remember(selectedDate) {
+    selectedDate.plusDays(-selectedDate.weekday().ordinal)
+  }
+  val days = remember(weekStart) { (0..6).map { weekStart.plusDays(it) } }
+  val headers = listOf("M", "T", "W", "T", "F", "S", "S")
+
+  Row(
+    modifier = modifier.fillMaxWidth(),
+    horizontalArrangement = Arrangement.SpaceBetween,
+  ) {
+    days.forEachIndexed { idx, date ->
+      val isToday = date == today
+      val isSelected = date == selectedDate
+      val dots = dotColorsForDate(date)
+
+      Column(
+        modifier =
+          Modifier
+            .weight(1f)
+            .clip(RoundedCornerShape(12.dp))
+            .clickable {
+              haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+              onDateSelected(date)
+            }
+            .padding(vertical = 4.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(3.dp),
+      ) {
+        Text(
+          text = headers[idx],
+          style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+          color = palette.textSecondary,
+        )
+        Box(
+          modifier =
+            Modifier
+              .size(34.dp)
+              .clip(RoundedCornerShape(12.dp))
+              .background(if (isSelected) palette.primaryAccent else Color.Transparent)
+              .then(
+                if (isToday && !isSelected) {
+                  Modifier.border(1.5.dp, palette.primaryAccent, RoundedCornerShape(12.dp))
+                } else {
+                  Modifier
+                }
+              ),
+          contentAlignment = Alignment.Center,
+        ) {
+          Text(
+            text = date.day.toString(),
+            style =
+              MaterialTheme.typography.bodyMedium.tabular().copy(
+                fontWeight = if (isSelected || isToday) FontWeight.Bold else FontWeight.Medium,
+              ),
+            color =
+              when {
+                isSelected -> palette.onPrimaryAccent
+                isToday -> palette.primaryAccent
+                else -> palette.textPrimary
+              },
+          )
+        }
+        if (dots.isNotEmpty()) {
+          Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+            dots.take(3).forEach { dotColor ->
+              Box(
+                modifier =
+                  Modifier
+                    .size(4.5.dp)
+                    .clip(CircleShape)
+                    .background(if (isSelected) palette.primaryAccent else dotColor),
+              )
+            }
+          }
+        } else {
+          Spacer(modifier = Modifier.height(4.5.dp))
+        }
       }
     }
   }

@@ -54,14 +54,18 @@ class PreferencesRepository(private val context: Context) {
     val APP_LOCK_TIMEOUT_SECONDS = intPreferencesKey("app_lock_timeout_seconds")
     val FONT_FAMILY = stringPreferencesKey("font_family")
     val DISPLAY_SIZE = stringPreferencesKey("display_size")
+    val LAST_CONFETTI_EPOCH_DAY = longPreferencesKey("last_confetti_epoch_day")
+    val WISH_TEMPLATE_ID = stringPreferencesKey("wish_template_id")
+    val CUSTOM_WISH_MESSAGE = stringPreferencesKey("custom_wish_message")
   }
 
   val userPreferences: Flow<UserPreferences> =
     context.remindlyDataStore.data.map { prefs ->
-      val themeMode = AppThemeMode.fromPersisted(prefs[Keys.THEME_MODE])
+      val themeMode =
+        prefs[Keys.THEME_MODE]?.let { AppThemeMode.fromPersisted(it) } ?: AppThemeMode.AURORA
       val accentPalette =
         prefs[Keys.ACCENT_PALETTE]?.let { runCatching { AccentPalette.valueOf(it) }.getOrNull() }
-          ?: AccentPalette.SAGE
+          ?: AccentPalette.LAVENDER
       val lowPowerVisuals = prefs[Keys.LOW_POWER_VISUALS] ?: false
       val defaultHour = (prefs[Keys.DEFAULT_HOUR] ?: 9).coerceIn(0, 23)
       val defaultMinute = (prefs[Keys.DEFAULT_MINUTE] ?: 0).coerceIn(0, 59)
@@ -113,6 +117,9 @@ class PreferencesRepository(private val context: Context) {
         displaySize =
           prefs[Keys.DISPLAY_SIZE]?.let { runCatching { AppDisplaySize.valueOf(it) }.getOrNull() }
             ?: AppDisplaySize.MEDIUM,
+        lastConfettiEpochDay = prefs[Keys.LAST_CONFETTI_EPOCH_DAY] ?: -1L,
+        wishTemplateId = prefs[Keys.WISH_TEMPLATE_ID] ?: "warm_en",
+        customWishMessage = prefs[Keys.CUSTOM_WISH_MESSAGE].orEmpty(),
       )
     }
 
@@ -232,5 +239,16 @@ class PreferencesRepository(private val context: Context) {
 
   suspend fun setDisplaySize(displaySize: AppDisplaySize) {
     context.remindlyDataStore.edit { it[Keys.DISPLAY_SIZE] = displaySize.name }
+  }
+
+  suspend fun setLastConfettiEpochDay(epochDay: Long) {
+    context.remindlyDataStore.edit { it[Keys.LAST_CONFETTI_EPOCH_DAY] = epochDay }
+  }
+
+  suspend fun setWishSelection(templateId: String, customMessage: String) {
+    context.remindlyDataStore.edit {
+      it[Keys.WISH_TEMPLATE_ID] = templateId
+      it[Keys.CUSTOM_WISH_MESSAGE] = customMessage
+    }
   }
 }

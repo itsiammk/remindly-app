@@ -38,7 +38,16 @@ data class RemindlyVisualPalette(
   val onDangerColor: Color,
   val categoryTints: Map<ReminderCategory, Pair<Color, Color>>,
   val calendarDotColors: Map<ReminderCategory, Color> = defaultCalendarDotColors(isDark),
-)
+) {
+  val surfaceElevated: Color
+    get() = dialogSolidFallback
+
+  val secondaryOrb: Color
+    get() = orbSecondary
+
+  val sheetFill: Color
+    get() = barSolidFallback
+}
 
 fun defaultCalendarDotColors(isDark: Boolean): Map<ReminderCategory, Color> =
   if (isDark) {
@@ -155,22 +164,22 @@ fun visualPaletteFor(
         resolvedMode = AppThemeMode.AURORA,
         isDark = true,
         isMonochrome = false,
-        background = Color(0xFF070B19),
-        orbPrimary = Color(0xFF7B5CFF),
-        orbSecondary = Color(0xFF1CE0C4),
-        orbTertiary = Color(0xFF3A66FF),
-        primaryAccent = Color(0xFF9B87FF),
-        onPrimaryAccent = Color(0xFF0C0824),
-        primarySoft = Color(0xFF1D1A3D),
-        onPrimarySoft = Color(0xFFE7E0FF),
-        textPrimary = Color(0xFFF3F6FF),
-        textSecondary = Color(0xFFB8C1DD),
+        background = RemindlyTokens.ColorTokens.AuroraBackground,
+        orbPrimary = RemindlyTokens.ColorTokens.AuroraOrbPrimary,
+        orbSecondary = RemindlyTokens.ColorTokens.AuroraOrbSecondary,
+        orbTertiary = RemindlyTokens.ColorTokens.AuroraOrbTertiary,
+        primaryAccent = RemindlyTokens.ColorTokens.AuroraAccent,
+        onPrimaryAccent = RemindlyTokens.ColorTokens.AuroraOnAccent,
+        primarySoft = RemindlyTokens.ColorTokens.AuroraPrimarySoft,
+        onPrimarySoft = RemindlyTokens.ColorTokens.AuroraOnPrimarySoft,
+        textPrimary = RemindlyTokens.ColorTokens.AuroraTextPrimary,
+        textSecondary = RemindlyTokens.ColorTokens.AuroraTextSecondary,
         cardGlassBase = Color(0xFFE6EBFF),
         barGlassBase = Color(0xFFE6EBFF),
         dialogGlassBase = Color(0xFF141B36),
-        cardSolidFallback = Color(0xFF10162B),
-        barSolidFallback = Color(0xFF141B34),
-        dialogSolidFallback = Color(0xFF18203E),
+        cardSolidFallback = RemindlyTokens.ColorTokens.AuroraCardSolid,
+        barSolidFallback = RemindlyTokens.ColorTokens.AuroraBarSolid,
+        dialogSolidFallback = RemindlyTokens.ColorTokens.AuroraDialogSolid,
         glassBorderTop = Color(0x3DFFFFFF),
         glassBorderBottom = Color(0x289B87FF),
         successColor = Color(0xFF34D399),

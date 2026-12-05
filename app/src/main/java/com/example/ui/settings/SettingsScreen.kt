@@ -136,6 +136,7 @@ import com.example.ui.theme.GlassPillButton
 import com.example.ui.theme.GlassSurface
 import com.example.ui.theme.GlassSwitch
 import com.example.ui.theme.LocalRemindlyPalette
+import com.example.ui.theme.RemindlyTokens
 import com.example.ui.theme.rememberAppFontFamily
 import com.example.ui.theme.tabular
 import com.example.ui.theme.visualPaletteFor
@@ -155,7 +156,7 @@ fun SettingsScreen(
   onReplayOnboarding: () -> Unit,
   onScrolledChanged: (Boolean) -> Unit = {},
   showBackButton: Boolean = true,
-  extraBottomPadding: Dp = 24.dp,
+  extraBottomPadding: Dp = RemindlyTokens.Spacing.bottomNavClearance,
 ) {
   val context = LocalContext.current
   val strings = LocalStrings.current
@@ -222,22 +223,22 @@ fun SettingsScreen(
       )
     }
 
+  val effectiveBottomPadding = maxOf(extraBottomPadding, RemindlyTokens.Spacing.bottomNavClearance)
+  val activeFontFamily = rememberAppFontFamily(prefs.fontFamily)
+
   AmbientOrbBackground {
     Box(
       modifier = Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing),
       contentAlignment = Alignment.TopCenter,
     ) {
       Column(
-        modifier =
-          Modifier.fillMaxSize()
-            .widthIn(max = 680.dp)
-            .verticalScroll(scrollState)
-            .padding(start = 20.dp, end = 20.dp, top = 14.dp, bottom = extraBottomPadding),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+        modifier = Modifier.fillMaxSize().widthIn(max = 680.dp),
       ) {
         // Header
         Row(
-          modifier = Modifier.fillMaxWidth().padding(bottom = 4.dp),
+          modifier =
+            Modifier.fillMaxWidth()
+              .padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 8.dp),
           verticalAlignment = Alignment.CenterVertically,
           horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
@@ -256,6 +257,75 @@ fun SettingsScreen(
             color = palette.textPrimary,
           )
         }
+
+        // Single Sticky Live Preview Card pinned at the top
+        GlassSurface(
+          level = GlassLevel.BAR,
+          shape = RoundedCornerShape(RemindlyTokens.Radius.md),
+          modifier =
+            Modifier.fillMaxWidth()
+              .padding(start = 20.dp, end = 20.dp, bottom = 10.dp)
+              .testTag("font_live_preview_box"),
+        ) {
+          Column(
+            modifier = Modifier.fillMaxWidth().padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+          ) {
+            Row(
+              modifier = Modifier.fillMaxWidth(),
+              horizontalArrangement = Arrangement.SpaceBetween,
+              verticalAlignment = Alignment.CenterVertically,
+            ) {
+              Text(
+                text = strings.themePreviewTitle.uppercase(),
+                style = MaterialTheme.typography.labelSmall.copy(
+                  fontFamily = activeFontFamily,
+                  fontWeight = FontWeight.Bold,
+                ),
+                color = palette.primaryAccent,
+              )
+              Text(
+                text = "${prefs.themeMode.label} • ${prefs.fontFamily.label} • ${prefs.displaySize.label}",
+                style = MaterialTheme.typography.labelSmall.copy(fontFamily = activeFontFamily),
+                color = palette.textSecondary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+              )
+            }
+
+            ReminderCard(
+              reminder = previewReminder,
+              bucket = ReminderBucket.TODAY,
+              nowMillis = nowMillis,
+              onClick = {},
+              onMarkDone = {},
+              onTogglePause = {},
+              onDelete = {},
+              showActionsMenu = false,
+            )
+
+            Text(
+              text = strings.liveFontPreviewSample,
+              style =
+                MaterialTheme.typography.labelMedium.copy(
+                  fontFamily = activeFontFamily,
+                  fontWeight = FontWeight.Medium,
+                ),
+              color = palette.textSecondary,
+              maxLines = 1,
+              overflow = TextOverflow.Ellipsis,
+            )
+          }
+        }
+
+        Column(
+          modifier =
+            Modifier.weight(1f)
+              .fillMaxWidth()
+              .verticalScroll(scrollState)
+              .padding(start = 20.dp, end = 20.dp, top = 4.dp, bottom = effectiveBottomPadding),
+          verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
 
         // Persistent top warning banner when permissions/reliability checks are incomplete
         if (!reliabilityStatus.allCoreChecksPassed) {
@@ -338,7 +408,7 @@ fun SettingsScreen(
 
           GlassDivider()
 
-          // Live Preview directly paired with Font Style & Display Size controls
+          // Font Style & Display Size controls (live preview is pinned sticky at the top)
           Column(
             modifier =
               Modifier.fillMaxWidth()
@@ -346,58 +416,6 @@ fun SettingsScreen(
                 .testTag("typography_display_section"),
             verticalArrangement = Arrangement.spacedBy(14.dp),
           ) {
-            Text(
-              text = strings.themePreviewTitle,
-              style = MaterialTheme.typography.titleSmall,
-              color = palette.textPrimary,
-            )
-
-            val activeFontFamily = rememberAppFontFamily(prefs.fontFamily)
-            Box(
-              modifier =
-                Modifier.fillMaxWidth()
-                  .clip(RoundedCornerShape(12.dp))
-                  .background(
-                    palette.cardGlassBase.copy(alpha = if (palette.isDark) 0.14f else 0.62f)
-                  )
-                  .border(1.dp, palette.glassBorderBottom, RoundedCornerShape(12.dp))
-                  .padding(horizontal = 14.dp, vertical = 12.dp)
-                  .testTag("font_live_preview_box"),
-            ) {
-              Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(
-                  text = "${prefs.fontFamily.label} • ${prefs.displaySize.label}",
-                  style = MaterialTheme.typography.labelSmall.copy(fontFamily = activeFontFamily),
-                  color = palette.primaryAccent,
-                )
-                Text(
-                  text = strings.liveFontPreviewSample,
-                  style =
-                    MaterialTheme.typography.titleMedium.copy(
-                      fontFamily = activeFontFamily,
-                      fontWeight = FontWeight.SemiBold,
-                    ),
-                  color = palette.textPrimary,
-                )
-                Text(
-                  text = "Mon, 7 Dec • Turns 28 • In 20 days",
-                  style =
-                    MaterialTheme.typography.bodySmall.tabular().copy(fontFamily = activeFontFamily),
-                  color = palette.textSecondary,
-                )
-              }
-            }
-
-            ReminderCard(
-              reminder = previewReminder,
-              bucket = ReminderBucket.TODAY,
-              nowMillis = nowMillis,
-              onClick = {},
-              onMarkDone = {},
-              onTogglePause = {},
-              onDelete = {},
-              showActionsMenu = false,
-            )
 
             // Font Style Picker
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -623,7 +641,7 @@ fun SettingsScreen(
         SettingsCollapsibleSection(
           title = strings.sectionNotificationsAlarms,
           summary =
-            "${IstTime(prefs.defaultHour, prefs.defaultMinute).format12Hour()} IST • ${
+            "${IstTime(prefs.defaultHour, prefs.defaultMinute).format12Hour()} • ${
               if (prefs.defaultDeliveryChannel == DeliveryChannel.ALARM) strings.alarmLabel else strings.notifyLabel
             }",
           icon = Icons.Outlined.NotificationsActive,
@@ -657,7 +675,7 @@ fun SettingsScreen(
               )
               Column {
                 Text(
-                  text = "Date-only time • ${IstTime(prefs.defaultHour, prefs.defaultMinute).format12Hour()} IST",
+                  text = "Date-only time • ${IstTime(prefs.defaultHour, prefs.defaultMinute).format12Hour()}",
                   style = MaterialTheme.typography.bodyLarge.tabular(),
                   color = palette.textPrimary,
                 )
@@ -1207,7 +1225,7 @@ fun SettingsScreen(
         // 5. ABOUT
         SettingsCollapsibleSection(
           title = strings.sectionAbout,
-          summary = "v1.0 • 100% Offline IST",
+          summary = "v1.0 • 100% Offline",
           icon = Icons.Outlined.Info,
           expanded = aboutExpanded,
           onToggle = {
@@ -1297,7 +1315,7 @@ fun SettingsScreen(
                     val fireAt = viewModel.scheduleTestInOneMinute(DeliveryChannel.NOTIFICATION)
                     val timeLabel = IstTime.fromEpochMillis(fireAt).format12Hour()
                     scope.launch {
-                      snackbarHostState.showSnackbar("Test notification scheduled for $timeLabel IST")
+                      snackbarHostState.showSnackbar("Test notification scheduled for $timeLabel")
                     }
                   },
                   contentPadding = PaddingValues(horizontal = 12.dp, vertical = 12.dp),
@@ -1311,7 +1329,7 @@ fun SettingsScreen(
                     val fireAt = viewModel.scheduleTestInOneMinute(DeliveryChannel.ALARM)
                     val timeLabel = IstTime.fromEpochMillis(fireAt).format12Hour()
                     scope.launch {
-                      snackbarHostState.showSnackbar("Test alarm scheduled for $timeLabel IST")
+                      snackbarHostState.showSnackbar("Test alarm scheduled for $timeLabel")
                     }
                   },
                   contentPadding = PaddingValues(horizontal = 12.dp, vertical = 12.dp),
@@ -1321,11 +1339,12 @@ fun SettingsScreen(
             }
           }
         }
+        }
       }
 
       SnackbarHost(
         hostState = snackbarHostState,
-        modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = extraBottomPadding),
+        modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = effectiveBottomPadding),
       )
     }
   }
@@ -1333,7 +1352,7 @@ fun SettingsScreen(
   if (showDefaultTimePicker) {
     IstTimePickerDialog(
       initialTime = IstTime(prefs.defaultHour, prefs.defaultMinute),
-      title = "Default time (IST)",
+      title = "Default time",
       onTimeSelected = viewModel::setDefaultTime,
       onDismiss = { showDefaultTimePicker = false },
     )

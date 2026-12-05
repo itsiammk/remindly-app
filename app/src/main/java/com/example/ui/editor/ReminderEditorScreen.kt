@@ -40,6 +40,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -78,6 +79,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.testTag
@@ -95,12 +98,14 @@ import com.example.domain.model.Reminder
 import com.example.domain.model.ReminderCategory
 import com.example.domain.model.RepeatRuleType
 import com.example.domain.model.Weekday
+import com.example.domain.time.AppTimeZone
 import com.example.domain.time.IstDate
 import com.example.domain.time.IstTime
 import com.example.domain.time.OffsetCalculator
+import com.example.ui.components.BirthdayMonthDayPickerDialog
 import com.example.ui.components.IstDatePickerDialog
 import com.example.ui.components.IstTimePickerDialog
-import com.example.ui.components.SendWishDialog
+import com.example.ui.components.SendWishBottomSheet
 import com.example.ui.components.categoryIcon
 import com.example.ui.components.categoryStyle
 import com.example.ui.localization.LocalStrings
@@ -112,6 +117,7 @@ import com.example.ui.theme.GlassPillButton
 import com.example.ui.theme.GlassSurface
 import com.example.ui.theme.GlassSwitch
 import com.example.ui.theme.LocalRemindlyPalette
+import com.example.ui.theme.RemindlyTokens
 import com.example.ui.theme.tabular
 import kotlinx.coroutines.delay
 
@@ -246,6 +252,7 @@ fun ReminderEditorSheetContent(
   val state by viewModel.uiState.collectAsStateWithLifecycle()
 
   var showDatePicker by remember { mutableStateOf(false) }
+  var showBirthdayPicker by remember { mutableStateOf(false) }
   var showTimePicker by remember { mutableStateOf(false) }
   var showDeleteConfirm by remember { mutableStateOf(false) }
   var showCustomOffsetDialog by remember { mutableStateOf(false) }
@@ -255,6 +262,26 @@ fun ReminderEditorSheetContent(
   var savedConfirmation by remember { mutableStateOf(false) }
   var advancedExpanded by remember(state.reminderId, state.isEditMode) {
     mutableStateOf(state.isEditMode && (state.hasExplicitTime || state.note.isNotBlank()))
+  }
+  val titleFocusRequester = remember { FocusRequester() }
+  val categoryRowState = rememberLazyListState()
+  val repeatRowState = rememberLazyListState()
+
+  LaunchedEffect(state.isLoading, state.isEditMode) {
+    if (!state.isLoading && !state.isEditMode) {
+      delay(80)
+      runCatching { titleFocusRequester.requestFocus() }
+    }
+  }
+
+  LaunchedEffect(state.category) {
+    val idx = ReminderCategory.entries.indexOf(state.category)
+    if (idx >= 0) categoryRowState.animateScrollToItem(idx)
+  }
+
+  LaunchedEffect(state.repeatRule) {
+    val idx = RepeatRuleType.entries.indexOf(state.repeatRule)
+    if (idx >= 0) repeatRowState.animateScrollToItem(idx)
   }
 
   LaunchedEffect(Unit) {
@@ -336,12 +363,16 @@ fun ReminderEditorSheetContent(
       val nowMillis = remember(state) { System.currentTimeMillis() }
       val previewOccurrenceMillis =
         remember(state, nowMillis) { state.previewOccurrenceMillis(nowMillis) }
+      val plannedFutureFires =
+        remember(state, nowMillis) { state.previewPlannedFires(nowMillis) }
+      val nextFireMillis = plannedFutureFires.firstOrNull()?.fireAtMillis ?: previewOccurrenceMillis
+      val showNextAlertBanner = state.isActive && nextFireMillis > nowMillis
       val todayYear = remember(nowMillis) { IstDate.today(nowMillis).year }
       val effectiveTime = if (state.hasExplicitTime) state.time else state.defaultTime
-      val occDate = remember(previewOccurrenceMillis) { IstDate.fromEpochMillis(previewOccurrenceMillis) }
-      val occTime = remember(previewOccurrenceMillis) { IstTime.fromEpochMillis(previewOccurrenceMillis) }
+      val occDate = remember(nextFireMillis) { IstDate.fromEpochMillis(nextFireMillis) }
+      val occTime = remember(nextFireMillis) { IstTime.fromEpochMillis(nextFireMillis) }
       val nextAlertSummary =
-        "${occDate.formatCompactWithWeekday(referenceYear = todayYear)}, ${occTime.format12Hour()} IST"
+        "${occDate.formatCompactWithWeekday(referenceYear = todayYear)}, ${occTime.format12Hour()}"
       val isBirthdayCategory = state.category == ReminderCategory.BIRTHDAY
       val isYearKnownCategory =
         state.category == ReminderCategory.BIRTHDAY || state.category == ReminderCategory.ANNIVERSARY
@@ -351,11 +382,11 @@ fun ReminderEditorSheetContent(
           Modifier.weight(1f)
             .fillMaxWidth()
             .verticalScroll(rememberScrollState())
-            .animateContentSize(spring(dampingRatio = 0.88f, stiffness = Spring.StiffnessMediumLow))
+            .animateContentSize(tween(durationMillis = RemindlyTokens.Motion.EXPAND_DURATION_MS))
             .padding(vertical = 6.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
       ) {
-        // 1. Essential: Name / Title
+        // 1. Essential: Name / Title (auto-focused on New reminder)
         val titleInteraction = remember { MutableInteractionSource() }
         val titleFocused by titleInteraction.collectIsFocusedAsState()
         val underlineColor by
@@ -409,7 +440,11 @@ fun ReminderEditorSheetContent(
                   color = palette.textPrimary,
                 ),
               cursorBrush = SolidColor(palette.primaryAccent),
-              modifier = Modifier.fillMaxWidth().testTag("title_input"),
+              modifier =
+                Modifier
+                  .fillMaxWidth()
+                  .focusRequester(titleFocusRequester)
+                  .testTag("title_input"),
             )
           }
           Box(
@@ -425,7 +460,7 @@ fun ReminderEditorSheetContent(
           }
         }
 
-        // 2. Essential: Category (full-bleed horizontal row with peek so no label clips mid-word)
+        // 2. Essential: Category (scrollable row with peek + active chip scrolls into view)
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
           Text(
             text = stringResource(R.string.field_category_label).uppercase(),
@@ -434,7 +469,8 @@ fun ReminderEditorSheetContent(
             modifier = Modifier.padding(horizontal = 20.dp),
           )
           LazyRow(
-            contentPadding = PaddingValues(horizontal = 20.dp),
+            state = categoryRowState,
+            contentPadding = PaddingValues(start = 20.dp, end = 36.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
           ) {
             items(ReminderCategory.entries, key = { it.name }) { cat ->
@@ -442,7 +478,7 @@ fun ReminderEditorSheetContent(
               val catStyle = categoryStyle(cat)
               GlassSurface(
                 level = if (selected) GlassLevel.BAR else GlassLevel.CARD,
-                shape = RoundedCornerShape(12.dp),
+                shape = RoundedCornerShape(RemindlyTokens.Radius.chip),
                 tintOverlay = if (selected) catStyle.contentColor else null,
                 accentBorder = if (selected) catStyle.contentColor.copy(alpha = 0.65f) else null,
                 onClick = { viewModel.onCategorySelected(cat) },
@@ -471,15 +507,17 @@ fun ReminderEditorSheetContent(
           }
         }
 
-        // 3. Essential: Date (+ inline Year known when Birthday / Anniversary)
+        // 3. Essential: Birthday Month+Day + optional "+ Add year" link OR standard Date card
         Column(
           modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp),
           verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
           GlassSurface(
             level = GlassLevel.CARD,
-            shape = RoundedCornerShape(16.dp),
-            onClick = { showDatePicker = true },
+            shape = RoundedCornerShape(RemindlyTokens.Radius.card),
+            onClick = {
+              if (isBirthdayCategory) showBirthdayPicker = true else showDatePicker = true
+            },
             modifier = Modifier.fillMaxWidth().testTag("date_picker_row"),
           ) {
             Row(
@@ -499,12 +537,17 @@ fun ReminderEditorSheetContent(
                 )
                 Column {
                   Text(
-                    text = stringResource(R.string.field_date_label).uppercase(),
+                    text =
+                      if (isBirthdayCategory) strings.selectBirthdayTitle.uppercase()
+                      else stringResource(R.string.field_date_label).uppercase(),
                     style = MaterialTheme.typography.labelSmall,
                     color = palette.textSecondary,
                   )
                   Text(
-                    text = state.date.formatWithWeekday(),
+                    text =
+                      if (isBirthdayCategory && !state.yearKnown) state.date.formatDayMonth()
+                      else if (isBirthdayCategory) state.date.formatShort()
+                      else state.date.formatWithWeekday(),
                     style = MaterialTheme.typography.titleMedium.tabular(),
                     color = palette.textPrimary,
                   )
@@ -518,10 +561,40 @@ fun ReminderEditorSheetContent(
             }
           }
 
-          AnimatedVisibility(visible = isYearKnownCategory) {
+          if (isBirthdayCategory) {
+            Row(
+              modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
+              horizontalArrangement = Arrangement.SpaceBetween,
+              verticalAlignment = Alignment.CenterVertically,
+            ) {
+              Text(
+                text = strings.repeatAlwaysYearlyHint,
+                style = MaterialTheme.typography.bodySmall,
+                color = palette.textSecondary,
+              )
+              Text(
+                text = if (state.yearKnown) strings.removeYearLink else strings.addYearLink,
+                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                color = palette.primaryAccent,
+                modifier =
+                  Modifier
+                    .clip(RoundedCornerShape(8.dp))
+                    .clickable {
+                      if (state.yearKnown) {
+                        viewModel.onYearKnownChanged(false)
+                      } else {
+                        viewModel.onYearKnownChanged(true)
+                        showBirthdayPicker = true
+                      }
+                    }
+                    .padding(horizontal = 8.dp, vertical = 6.dp)
+                    .testTag("add_year_link"),
+              )
+            }
+          } else if (isYearKnownCategory) {
             GlassSurface(
               level = GlassLevel.CARD,
-              shape = RoundedCornerShape(16.dp),
+              shape = RoundedCornerShape(RemindlyTokens.Radius.card),
             ) {
               Row(
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
@@ -535,9 +608,7 @@ fun ReminderEditorSheetContent(
                     color = palette.textPrimary,
                   )
                   Text(
-                    text =
-                      if (isBirthdayCategory) "Shows age on upcoming birthday"
-                      else "Shows years completed",
+                    text = "Shows years completed",
                     style = MaterialTheme.typography.bodySmall,
                     color = palette.textSecondary,
                   )
@@ -552,39 +623,41 @@ fun ReminderEditorSheetContent(
           }
         }
 
-        // 4. Essential: Repeat Rule (full-bleed horizontal row with peek)
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-          Text(
-            text = stringResource(R.string.field_repeat_label).uppercase(),
-            style = MaterialTheme.typography.titleSmall,
-            color = palette.textSecondary,
-            modifier = Modifier.padding(horizontal = 20.dp),
-          )
+        // 4. Repeat Rule (Hidden for Birthdays since Birthdays always repeat yearly)
+        if (!isBirthdayCategory) {
+          Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(
+              text = stringResource(R.string.field_repeat_label).uppercase(),
+              style = MaterialTheme.typography.titleSmall,
+              color = palette.textSecondary,
+              modifier = Modifier.padding(horizontal = 20.dp),
+            )
 
-          LazyRow(
-            contentPadding = PaddingValues(horizontal = 20.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-          ) {
-            items(RepeatRuleType.entries, key = { it.name }) { rule ->
-              val selected = state.repeatRule == rule
-              GlassSurface(
-                level = if (selected) GlassLevel.BAR else GlassLevel.CARD,
-                shape = RoundedCornerShape(12.dp),
-                tintOverlay = if (selected) palette.primaryAccent else null,
-                accentBorder = if (selected) palette.primaryAccent.copy(alpha = 0.6f) else null,
-                onClick = { viewModel.onRepeatRuleSelected(rule) },
-                modifier = Modifier.testTag("repeat_chip_${rule.name.lowercase()}"),
-              ) {
-                Text(
-                  text = repeatRuleLabel(rule),
-                  style = MaterialTheme.typography.labelMedium,
-                  color = if (selected) palette.primaryAccent else palette.textPrimary,
-                  maxLines = 1,
-                  modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp),
-                )
+            LazyRow(
+              state = repeatRowState,
+              contentPadding = PaddingValues(start = 20.dp, end = 36.dp),
+              horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+              items(RepeatRuleType.entries, key = { it.name }) { rule ->
+                val selected = state.repeatRule == rule
+                GlassSurface(
+                  level = if (selected) GlassLevel.BAR else GlassLevel.CARD,
+                  shape = RoundedCornerShape(RemindlyTokens.Radius.chip),
+                  tintOverlay = if (selected) palette.primaryAccent else null,
+                  accentBorder = if (selected) palette.primaryAccent.copy(alpha = 0.6f) else null,
+                  onClick = { viewModel.onRepeatRuleSelected(rule) },
+                  modifier = Modifier.testTag("repeat_chip_${rule.name.lowercase()}"),
+                ) {
+                  Text(
+                    text = repeatRuleLabel(rule),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = if (selected) palette.primaryAccent else palette.textPrimary,
+                    maxLines = 1,
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp),
+                  )
+                }
               }
             }
-          }
 
           AnimatedVisibility(
             visible = state.repeatRule == RepeatRuleType.WEEKLY,
@@ -706,35 +779,38 @@ fun ReminderEditorSheetContent(
             }
           }
         }
+      }
 
-        // Clean, plain-language next-alert summary (replaces technical timeline & hides false empty warnings)
-        GlassSurface(
-          level = GlassLevel.CARD,
-          shape = RoundedCornerShape(16.dp),
-          tintOverlay = palette.primaryAccent,
-          accentBorder = palette.primaryAccent.copy(alpha = 0.35f),
-          modifier =
-            Modifier.fillMaxWidth()
-              .padding(horizontal = 20.dp)
-              .testTag("live_preview_card"),
-        ) {
-          Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        // Show "Next alert: ..." strictly when a future occurrence exists
+        if (showNextAlertBanner) {
+          GlassSurface(
+            level = GlassLevel.CARD,
+            shape = RoundedCornerShape(RemindlyTokens.Radius.card),
+            tintOverlay = palette.primaryAccent,
+            accentBorder = palette.primaryAccent.copy(alpha = 0.35f),
+            modifier =
+              Modifier.fillMaxWidth()
+                .padding(horizontal = 20.dp)
+                .testTag("live_preview_card"),
           ) {
-            Icon(
-              imageVector = Icons.Outlined.NotificationsActive,
-              contentDescription = null,
-              tint = palette.primaryAccent,
-              modifier = Modifier.size(18.dp),
-            )
-            Text(
-              text = strings.nextAlertLabel(nextAlertSummary),
-              style = MaterialTheme.typography.bodyMedium.tabular().copy(fontWeight = FontWeight.Medium),
-              color = palette.textPrimary,
-              softWrap = true,
-            )
+            Row(
+              modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
+              verticalAlignment = Alignment.CenterVertically,
+              horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+              Icon(
+                imageVector = Icons.Outlined.NotificationsActive,
+                contentDescription = null,
+                tint = palette.primaryAccent,
+                modifier = Modifier.size(18.dp),
+              )
+              Text(
+                text = strings.nextAlertLabel(nextAlertSummary),
+                style = MaterialTheme.typography.bodyMedium.tabular().copy(fontWeight = FontWeight.Medium),
+                color = palette.textPrimary,
+                softWrap = true,
+              )
+            }
           }
         }
 
@@ -802,8 +878,8 @@ fun ReminderEditorSheetContent(
                       )
                       Text(
                         text =
-                          if (state.hasExplicitTime) "Fires at ${state.time.format12Hour()} IST"
-                          else "Date-only • uses ${state.defaultTime.format12Hour()} IST",
+                          if (state.hasExplicitTime) "Fires at ${state.time.format12Hour()}"
+                          else "Date-only • uses ${state.defaultTime.format12Hour()}",
                         style = MaterialTheme.typography.bodySmall.tabular(),
                         color = palette.textSecondary,
                       )
@@ -851,7 +927,7 @@ fun ReminderEditorSheetContent(
                           )
                         }
                         Text(
-                          text = "${state.time.format12Hour()} IST",
+                          text = state.time.format12Hour(),
                           style = MaterialTheme.typography.titleMedium.tabular(),
                           color = palette.primaryAccent,
                         )
@@ -1012,6 +1088,13 @@ fun ReminderEditorSheetContent(
                   }
                 }
               }
+
+              Text(
+                text = strings.timezoneAdvancedLabel(AppTimeZone.defaultZone().id),
+                style = MaterialTheme.typography.bodySmall,
+                color = palette.textSecondary,
+                modifier = Modifier.padding(horizontal = 4.dp),
+              )
             }
           }
         }
@@ -1143,12 +1226,23 @@ fun ReminderEditorSheetContent(
           text = if (savedConfirmation) strings.done else saveLabel,
           icon = if (savedConfirmation) Icons.Rounded.Check else null,
           isPrimary = true,
-          enabled = !state.isSaving && !state.isLoading && !savedConfirmation,
+          enabled = state.title.isNotBlank() && !state.isSaving && !state.isLoading && !savedConfirmation,
           onClick = viewModel::save,
           modifier = Modifier.fillMaxWidth().height(52.dp).testTag("save_reminder_button"),
         )
       }
     }
+  }
+
+  if (showBirthdayPicker) {
+    BirthdayMonthDayPickerDialog(
+      initialMonth = state.date.month,
+      initialDay = state.date.day,
+      initialYearKnown = state.yearKnown,
+      initialYear = state.date.year,
+      onSelected = { m, d, yk, y -> viewModel.onBirthdayDateSelected(m, d, yk, y) },
+      onDismiss = { showBirthdayPicker = false },
+    )
   }
 
   if (showDatePicker) {
@@ -1182,7 +1276,7 @@ fun ReminderEditorSheetContent(
   if (pendingMoveDate != null) {
     IstTimePickerDialog(
       initialTime = if (state.hasExplicitTime) state.time else state.defaultTime,
-      title = "Move occurrence time (IST)",
+      title = "Move occurrence time",
       onTimeSelected = { pickedTime ->
         viewModel.moveThisOccurrence(pendingMoveDate, pickedTime)
         moveOccPendingDate = null
@@ -1267,7 +1361,7 @@ fun ReminderEditorSheetContent(
           nextOccurrenceEpochMillis = state.previewOccurrenceMillis(System.currentTimeMillis()),
         )
       }
-    SendWishDialog(
+    SendWishBottomSheet(
       reminder = wishReminder,
       onDismiss = { showSendWishDialog = false },
     )
@@ -1406,13 +1500,13 @@ private fun AddCustomOffsetDialog(
           } else {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
               GlassPillButton(
-                text = "Date: ${exactDate.formatShort()} IST",
+                text = "Date: ${exactDate.formatShort()}",
                 isPrimary = false,
                 onClick = { pickExactDate = true },
                 modifier = Modifier.fillMaxWidth(),
               )
               GlassPillButton(
-                text = "Time: ${exactTime.format12Hour()} IST",
+                text = "Time: ${exactTime.format12Hour()}",
                 isPrimary = false,
                 onClick = { pickExactTime = true },
                 modifier = Modifier.fillMaxWidth(),

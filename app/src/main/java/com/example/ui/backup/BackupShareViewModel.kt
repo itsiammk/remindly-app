@@ -8,9 +8,11 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.example.BuildConfig
 import com.example.alarm.ReminderScheduler
+import com.example.backup.DefaultReminderBackupManager
 import com.example.backup.EncryptedRemindEnvelope
 import com.example.backup.RemindBackupCodec
 import com.example.backup.RemindParseResult
+import com.example.backup.ReminderBackupManager
 import com.example.data.preferences.PreferencesRepository
 import com.example.data.repository.ImportDuplicatePolicy
 import com.example.data.repository.ImportSummary
@@ -85,6 +87,8 @@ class BackupShareViewModel(
   private val reminderRepository: ReminderRepository,
   private val preferencesRepository: PreferencesRepository,
   private val scheduler: ReminderScheduler,
+  private val backupManager: ReminderBackupManager =
+    DefaultReminderBackupManager(reminderRepository, preferencesRepository),
 ) : ViewModel() {
 
   private data class DraftState(
@@ -233,6 +237,7 @@ class BackupShareViewModel(
             )
           }
         preferencesRepository.setLastBackupEpochMillis(System.currentTimeMillis())
+        backupManager.markBackupCompleted()
         _events.emit(BackupEvent.ShareUriReady(uri, chosen.size))
       } catch (_: Exception) {
         _events.emit(BackupEvent.ErrorMessage("Could not prepare .remind file for sharing."))
@@ -266,7 +271,7 @@ class BackupShareViewModel(
             stream.write(encoded.toByteArray(Charsets.UTF_8))
           } ?: throw IllegalStateException("Cannot write to chosen file")
         }
-        preferencesRepository.setLastBackupEpochMillis(System.currentTimeMillis())
+        backupManager.markBackupCompleted()
         _events.emit(BackupEvent.ExportSaved(chosen.size))
       } catch (_: Exception) {
         _events.emit(BackupEvent.ErrorMessage("Could not save .remind file."))
@@ -299,7 +304,7 @@ class BackupShareViewModel(
             displayName to text
           }
 
-        when (val result = RemindBackupCodec.parse(rawText)) {
+        when (val result = backupManager.parseBackupContent(rawText)) {
           is RemindParseResult.InvalidFile -> {
             draft.update { it.copy(importError = result.message, isBusy = false) }
           }
@@ -351,7 +356,7 @@ class BackupShareViewModel(
       draft.update { it.copy(isBusy = true, decryptError = null) }
       val result =
         withContext(Dispatchers.Default) {
-          RemindBackupCodec.decrypt(envelope, password)
+          backupManager.decryptBackup(envelope, password)
         }
       when (result) {
         is RemindParseResult.Success -> {
@@ -420,9 +425,9 @@ class BackupShareViewModel(
       draft.update { it.copy(isBusy = true) }
       try {
         val summary =
-          reminderRepository.importReminders(
-            incomingReminders = incoming,
-            duplicatePolicy = policy,
+          backupManager.importReminders(
+            reminders = incoming,
+            policy = policy,
           )
         draft.update {
           it.copy(
@@ -482,6 +487,8 @@ class BackupShareViewModel(
       reminderRepository: ReminderRepository,
       preferencesRepository: PreferencesRepository,
       scheduler: ReminderScheduler,
+      backupManager: ReminderBackupManager =
+        DefaultReminderBackupManager(reminderRepository, preferencesRepository),
     ): ViewModelProvider.Factory =
       object : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
@@ -491,6 +498,7 @@ class BackupShareViewModel(
             reminderRepository = reminderRepository,
             preferencesRepository = preferencesRepository,
             scheduler = scheduler,
+            backupManager = backupManager,
           ) as T
       }
   }

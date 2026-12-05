@@ -218,7 +218,7 @@ fun BulkReminderSheetContent(
               BasicTextField(
                 value = state.quickText,
                 onValueChange = viewModel::onQuickTextChanged,
-                minLines = 6,
+                minLines = 5,
                 maxLines = 12,
                 textStyle =
                   MaterialTheme.typography.bodyLarge.copy(
@@ -228,6 +228,39 @@ fun BulkReminderSheetContent(
                 cursorBrush = SolidColor(palette.primaryAccent),
                 modifier = Modifier.fillMaxWidth().testTag("bulk_text_input"),
               )
+            }
+          }
+
+          // 2 tappable example rows when empty
+          AnimatedVisibility(visible = state.quickText.isBlank()) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+              Text(
+                text = strings.bulkExamplesTitle,
+                style = MaterialTheme.typography.labelMedium,
+                color = palette.textSecondary,
+              )
+              Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+              ) {
+                listOf("Rahul, 14 Mar", "Priya 22/07/1995").forEachIndexed { idx, sample ->
+                  GlassSurface(
+                    level = GlassLevel.CARD,
+                    shape = RoundedCornerShape(12.dp),
+                    tintOverlay = palette.primaryAccent,
+                    accentBorder = palette.primaryAccent.copy(alpha = 0.30f),
+                    onClick = { viewModel.appendExampleLine(sample) },
+                    modifier = Modifier.weight(1f).testTag("bulk_example_$idx"),
+                  ) {
+                    Text(
+                      text = sample,
+                      style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Medium),
+                      color = palette.primaryAccent,
+                      modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                    )
+                  }
+                }
+              }
             }
           }
 
@@ -633,11 +666,12 @@ private fun BulkInvalidLineCard(
     }
   }
 
+  val strings = LocalStrings.current
   GlassSurface(
     level = GlassLevel.CARD,
     shape = RoundedCornerShape(16.dp),
-    tintOverlay = palette.dangerColor,
-    accentBorder = palette.dangerColor.copy(alpha = 0.65f),
+    tintOverlay = palette.warningColor,
+    accentBorder = palette.warningColor.copy(alpha = 0.68f),
     modifier = Modifier.fillMaxWidth().testTag("bulk_invalid_row_${entry.lineIndex}"),
   ) {
     Column(
@@ -657,13 +691,13 @@ private fun BulkInvalidLineCard(
           Icon(
             imageVector = Icons.Outlined.ErrorOutline,
             contentDescription = null,
-            tint = palette.dangerColor,
+            tint = palette.warningColor,
             modifier = Modifier.size(16.dp),
           )
           Text(
-            text = reason,
+            text = "${strings.bulkFixStatus} • $reason",
             style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
-            color = palette.dangerColor,
+            color = palette.warningColor,
           )
         }
         IconButton(
@@ -684,7 +718,7 @@ private fun BulkInvalidLineCard(
           Modifier.fillMaxWidth()
             .clip(RoundedCornerShape(12.dp))
             .background(palette.background.copy(alpha = 0.55f))
-            .border(1.dp, palette.dangerColor.copy(alpha = 0.35f), RoundedCornerShape(12.dp))
+            .border(1.dp, palette.warningColor.copy(alpha = 0.45f), RoundedCornerShape(12.dp))
             .padding(horizontal = 12.dp, vertical = 9.dp),
       ) {
         BasicTextField(
@@ -739,11 +773,15 @@ private fun BulkValidPreviewCard(
   GlassSurface(
     level = GlassLevel.CARD,
     shape = RoundedCornerShape(16.dp),
+    tintOverlay =
+      when {
+        willSkip -> null
+        else -> palette.successColor
+      },
     accentBorder =
       when {
-        isDuplicate && forceIncludeDuplicate -> palette.primaryAccent.copy(alpha = 0.45f)
-        isDuplicate -> palette.warningColor.copy(alpha = 0.45f)
-        else -> null
+        willSkip -> palette.textSecondary.copy(alpha = 0.35f)
+        else -> palette.successColor.copy(alpha = 0.52f)
       },
     modifier = Modifier.fillMaxWidth().testTag("bulk_preview_row_${entry.lineIndex}"),
   ) {
@@ -756,13 +794,16 @@ private fun BulkValidPreviewCard(
         modifier =
           Modifier.size(32.dp)
             .clip(RoundedCornerShape(12.dp))
-            .background(style.containerColor),
+            .background(
+              if (willSkip) palette.textSecondary.copy(alpha = 0.14f)
+              else palette.successColor.copy(alpha = 0.16f),
+            ),
         contentAlignment = Alignment.Center,
       ) {
         Icon(
-          imageVector = style.icon,
+          imageVector = if (willSkip) Icons.Rounded.Close else style.icon,
           contentDescription = null,
-          tint = style.contentColor,
+          tint = if (willSkip) palette.textSecondary else palette.successColor,
           modifier = Modifier.size(16.dp),
         )
       }
@@ -796,7 +837,7 @@ private fun BulkValidPreviewCard(
           }
           if (draft.hasExplicitTime) {
             PreviewMetaPill(
-              text = "${draft.time.format12Hour()} IST",
+              text = draft.time.format12Hour(),
               fg = palette.textSecondary,
               bg = palette.cardGlassBase.copy(alpha = if (palette.isDark) 0.10f else 0.50f),
             )
@@ -808,9 +849,15 @@ private fun BulkValidPreviewCard(
                 BulkDuplicateReason.DUPLICATE_IN_LIST -> strings.duplicateInList
               }
             PreviewMetaPill(
-              text = dupLabel,
-              fg = palette.warningColor,
-              bg = palette.warningColor.copy(alpha = 0.16f),
+              text = "${strings.bulkDuplicateStatus} • $dupLabel",
+              fg = palette.textSecondary,
+              bg = palette.textSecondary.copy(alpha = 0.16f),
+            )
+          } else {
+            PreviewMetaPill(
+              text = strings.bulkValidStatus,
+              fg = palette.successColor,
+              bg = palette.successColor.copy(alpha = 0.16f),
             )
           }
         }

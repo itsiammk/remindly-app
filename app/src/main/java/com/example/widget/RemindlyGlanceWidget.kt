@@ -191,8 +191,8 @@ private fun WidgetContent(
           )
           Text(
             text =
-              if (missedCount > 0) "$missedCount ${strings.missedBadge.lowercase()} • IST"
-              else "${IstDate.today(nowMillis).formatShort()} • IST",
+              if (missedCount > 0) "$missedCount ${strings.missedBadge.lowercase()}"
+              else IstDate.today(nowMillis).formatShort(),
             style =
               TextStyle(
                 color =

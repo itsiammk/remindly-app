@@ -19,6 +19,7 @@ import com.example.domain.time.BulkReminderDraft
 import com.example.domain.time.BulkReminderParser
 import com.example.domain.time.IstDate
 import com.example.domain.time.IstTime
+import com.example.domain.usecase.BulkSaveRemindersUseCase
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -86,6 +87,8 @@ sealed interface BulkEvent {
 class BulkReminderViewModel(
   private val reminderRepository: ReminderRepository,
   private val preferencesRepository: PreferencesRepository,
+  private val bulkSaveRemindersUseCase: BulkSaveRemindersUseCase =
+    BulkSaveRemindersUseCase(reminderRepository),
 ) : ViewModel() {
 
   private val _uiState = MutableStateFlow(BulkReminderUiState())
@@ -195,6 +198,14 @@ class BulkReminderViewModel(
         errorMessage = null,
       )
     }
+  }
+
+  fun appendExampleLine(exampleLine: String) {
+    val currentText = _uiState.value.quickText
+    val next =
+      if (currentText.isBlank()) exampleLine
+      else "${currentText.trimEnd()}\n$exampleLine"
+    onQuickTextChanged(next)
   }
 
   fun toggleDuplicateInclude(lineIndex: Int) {
@@ -512,7 +523,7 @@ class BulkReminderViewModel(
             )
           base.copy(offsets = offsets)
         }
-      val savedIds = reminderRepository.saveBulkReminders(reminders)
+      val savedIds = bulkSaveRemindersUseCase(reminders)
       _events.emit(BulkEvent.Saved(savedIds.size))
     }
   }
@@ -521,11 +532,17 @@ class BulkReminderViewModel(
     fun factory(
       reminderRepository: ReminderRepository,
       preferencesRepository: PreferencesRepository,
+      bulkSaveRemindersUseCase: BulkSaveRemindersUseCase =
+        BulkSaveRemindersUseCase(reminderRepository),
     ): ViewModelProvider.Factory =
       object : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T =
-          BulkReminderViewModel(reminderRepository, preferencesRepository) as T
+          BulkReminderViewModel(
+            reminderRepository = reminderRepository,
+            preferencesRepository = preferencesRepository,
+            bulkSaveRemindersUseCase = bulkSaveRemindersUseCase,
+          ) as T
       }
   }
 }

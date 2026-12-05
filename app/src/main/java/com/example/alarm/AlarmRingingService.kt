@@ -258,7 +258,7 @@ class AlarmRingingService : Service() {
       )
 
     val timeText = IstTime.fromEpochMillis(occurrenceMillis).format12Hour()
-    val prefix = if (offsetLabel.isNotBlank()) "$offsetLabel • $timeText IST" else "$timeText IST • Alarm"
+    val prefix = if (offsetLabel.isNotBlank()) "$offsetLabel • $timeText" else "$timeText • Alarm"
     val body = if (note.isNotBlank()) "$prefix • $note" else prefix
 
     val builder =

@@ -8,6 +8,7 @@ import com.example.domain.model.Weekday
 import com.example.domain.time.IstDate
 import com.example.domain.time.IstTime
 import com.example.domain.time.RecurrenceCalculator
+import java.util.TimeZone
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -319,5 +320,111 @@ class RecurrenceCalculatorTest {
     assertEquals(listOf(2L), byDay[16]?.map { it.id })
     assertEquals(listOf(2L), byDay[23]?.map { it.id })
     assertNull(byDay[14])
+  }
+
+  @Test
+  fun `nextOccurrence rolls over when today past default hour and across Dec 31 to Jan 1`() {
+    val zone = TimeZone.getTimeZone("Asia/Kolkata")
+    val before9Am = IstDate(2026, 12, 31).toEpochMillis(8, 0, zone)
+    val after9Am = IstDate(2026, 12, 31).toEpochMillis(10, 0, zone)
+
+    val bday =
+      Reminder(
+        title = "Asha",
+        category = ReminderCategory.BIRTHDAY,
+        anchorYear = 1995,
+        anchorMonth = 12,
+        anchorDay = 31,
+        yearKnown = true,
+        hasExplicitTime = false,
+        hour = 9,
+        minute = 0,
+        repeatRule = RepeatRuleType.YEARLY,
+      )
+
+    val occSameDay = RecurrenceCalculator.nextOccurrence(bday, before9Am, zone = zone)
+    assertEquals(IstDate(2026, 12, 31), IstDate.fromEpochMillis(occSameDay, zone))
+
+    val occNextYear = RecurrenceCalculator.nextOccurrence(bday, after9Am, zone = zone)
+    assertEquals(IstDate(2027, 12, 31), IstDate.fromEpochMillis(occNextYear, zone))
+
+    val jan1Bday =
+      bday.copy(
+        anchorMonth = 1,
+        anchorDay = 1,
+        nextOccurrenceEpochMillis = IstDate(2027, 1, 1).toEpochMillis(9, 0, zone),
+      )
+    assertEquals(1, IstDate(2026, 12, 31).daysUntil(IstDate(2027, 1, 1)))
+    assertEquals("Tomorrow", RecurrenceCalculator.daysLeftLabel(jan1Bday, after9Am, zone))
+    assertEquals("Tomorrow", RecurrenceCalculator.compactDaysPillLabel(jan1Bday, after9Am, zone))
+  }
+
+  @Test
+  fun `calendar day delta stays exact across DST spring forward and fall back transitions`() {
+    val nyZone = TimeZone.getTimeZone("America/New_York")
+    // US DST 2026: Spring forward March 8 (23h day), Fall back Nov 1 (25h day)
+    val mar7 = IstDate(2026, 3, 7).toEpochMillis(9, 0, nyZone)
+    val mar9Target = IstDate(2026, 3, 9).toEpochMillis(9, 0, nyZone)
+    val reminderSpring =
+      Reminder(
+        title = "Spring Check",
+        category = ReminderCategory.BIRTHDAY,
+        anchorYear = 2000,
+        anchorMonth = 3,
+        anchorDay = 9,
+        nextOccurrenceEpochMillis = mar9Target,
+      )
+    assertEquals("In 2 days", RecurrenceCalculator.daysLeftLabel(reminderSpring, mar7, nyZone))
+    assertEquals("2d", RecurrenceCalculator.compactDaysPillLabel(reminderSpring, mar7, nyZone))
+
+    val oct31 = IstDate(2026, 10, 31).toEpochMillis(9, 0, nyZone)
+    val nov2Target = IstDate(2026, 11, 2).toEpochMillis(9, 0, nyZone)
+    val reminderFall =
+      Reminder(
+        title = "Fall Check",
+        category = ReminderCategory.BIRTHDAY,
+        anchorYear = 2000,
+        anchorMonth = 11,
+        anchorDay = 2,
+        nextOccurrenceEpochMillis = nov2Target,
+      )
+    assertEquals("In 2 days", RecurrenceCalculator.daysLeftLabel(reminderFall, oct31, nyZone))
+    assertEquals("2d", RecurrenceCalculator.compactDaysPillLabel(reminderFall, oct31, nyZone))
+  }
+
+  @Test
+  fun `isWishedForCurrentOccurrence and todayAndThisMonthCounts reflect active cycle cleanly`() {
+    val now = IstDate(2026, 11, 17).toEpochMillis(10, 0)
+    val todayR =
+      Reminder(
+        id = 1L,
+        title = "Riya",
+        category = ReminderCategory.BIRTHDAY,
+        anchorYear = 1998,
+        anchorMonth = 11,
+        anchorDay = 17,
+        repeatRule = RepeatRuleType.YEARLY,
+        wishedForYear = 2026,
+        nextOccurrenceEpochMillis = IstDate(2026, 11, 17).toEpochMillis(9, 0),
+      )
+    val monthR =
+      Reminder(
+        id = 2L,
+        title = "Kabir",
+        category = ReminderCategory.BIRTHDAY,
+        anchorYear = 1996,
+        anchorMonth = 11,
+        anchorDay = 28,
+        repeatRule = RepeatRuleType.YEARLY,
+        nextOccurrenceEpochMillis = IstDate(2026, 11, 28).toEpochMillis(9, 0),
+      )
+
+    assertEquals(true, RecurrenceCalculator.isWishedForCurrentOccurrence(todayR))
+    assertEquals(false, RecurrenceCalculator.isWishedForCurrentOccurrence(todayR.copy(wishedForYear = 2025)))
+
+    val (todayCnt, monthCnt) =
+      RecurrenceCalculator.todayAndThisMonthCounts(listOf(todayR, monthR), now)
+    assertEquals(1, todayCnt)
+    assertEquals(2, monthCnt)
   }
 }

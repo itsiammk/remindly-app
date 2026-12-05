@@ -15,7 +15,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
     ReminderOccurrenceOverrideEntity::class,
     ReminderHistoryEntity::class,
   ],
-  version = 3,
+  version = 4,
   exportSchema = false,
 )
 @TypeConverters(ReminderConverters::class)
@@ -64,6 +64,13 @@ abstract class RemindlyDatabase : RoomDatabase() {
         }
       }
 
+    val MIGRATION_3_4 =
+      object : Migration(3, 4) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+          db.execSQL("ALTER TABLE reminders ADD COLUMN wishedForYear INTEGER")
+        }
+      }
+
     fun getInstance(context: Context): RemindlyDatabase =
       instance
         ?: synchronized(this) {
@@ -73,7 +80,7 @@ abstract class RemindlyDatabase : RoomDatabase() {
                 RemindlyDatabase::class.java,
                 "remindly.db",
               )
-              .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
+              .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
               .build()
               .also { instance = it }
         }

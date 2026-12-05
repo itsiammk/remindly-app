@@ -10,9 +10,12 @@ import com.example.domain.model.ReminderBucket
 import com.example.domain.model.ReminderCategory
 import com.example.domain.model.ReminderSortOption
 import com.example.domain.model.UserPreferences
+import com.example.domain.time.AppTimeZone
 import com.example.domain.time.IstDate
 import com.example.domain.time.IstTime
 import com.example.domain.time.RecurrenceCalculator
+import com.example.domain.usecase.MarkReminderWishedUseCase
+import com.example.domain.usecase.ObserveHomeRemindersUseCase
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -37,6 +40,9 @@ sealed interface HomeUiState {
   data class Ready(
     val sections: List<ReminderSection>,
     val totalCount: Int,
+    val todayCount: Int,
+    val thisMonthCount: Int,
+    val shouldPlayDailyConfetti: Boolean,
     val searchQuery: String,
     val selectedCategory: ReminderCategory?,
     val sortOption: ReminderSortOption,
@@ -52,6 +58,8 @@ sealed interface HomeEvent {
 
   data class CompletedRecurring(val title: String, val nextDateFormatted: String) : HomeEvent
 
+  data class WishedWithUndo(val previousState: Reminder) : HomeEvent
+
   data class SkippedOccurrenceWithUndo(val previousState: Reminder, val nextDateFormatted: String) :
     HomeEvent
 
@@ -65,7 +73,11 @@ sealed interface HomeEvent {
 
 class HomeViewModel(
   private val reminderRepository: ReminderRepository,
-  preferencesRepository: PreferencesRepository,
+  private val preferencesRepository: PreferencesRepository,
+  private val observeHomeRemindersUseCase: ObserveHomeRemindersUseCase =
+    ObserveHomeRemindersUseCase(reminderRepository, preferencesRepository),
+  private val markReminderWishedUseCase: MarkReminderWishedUseCase =
+    MarkReminderWishedUseCase(reminderRepository),
 ) : ViewModel() {
 
   private val searchQuery = MutableStateFlow("")
@@ -76,10 +88,13 @@ class HomeViewModel(
   private val _events = MutableSharedFlow<HomeEvent>()
   val events = _events.asSharedFlow()
 
+  // Midnight-aware ticker: avoids wasteful 30s polling while flipping dates promptly at 00:00
   private val tickerFlow = flow {
     while (true) {
-      emit(System.currentTimeMillis())
-      delay(30_000L)
+      val now = System.currentTimeMillis()
+      emit(now)
+      val untilMidnight = AppTimeZone.millisUntilNextMidnight(now).coerceIn(1_000L, 86_400_000L)
+      delay(untilMidnight)
     }
   }
 
@@ -95,13 +110,18 @@ class HomeViewModel(
 
   val uiState: StateFlow<HomeUiState> =
     combine(
-      reminderRepository.activeReminders,
+      observeHomeRemindersUseCase(),
       preferencesRepository.userPreferences,
       filterState,
       tickerFlow,
       refreshTrigger,
     ) { reminders, prefs, (query, category, sort), tickNow, _ ->
       val nowMillis = maxOf(tickNow, System.currentTimeMillis())
+      val todayDate = IstDate.today(nowMillis)
+      val todayEpochDay = todayDate.toEpochDay()
+
+      val (todayCount, thisMonthCount) =
+        RecurrenceCalculator.todayAndThisMonthCounts(reminders, nowMillis)
 
       val filtered =
         reminders.filter { reminder ->
@@ -182,9 +202,21 @@ class HomeViewModel(
         }
       }
 
+      val hasTodayBirthday =
+        grouped[ReminderBucket.TODAY].orEmpty().any {
+          it.category == ReminderCategory.BIRTHDAY && it.isActive && !it.isCompleted
+        }
+      val shouldPlayDailyConfetti =
+        hasTodayBirthday &&
+          !prefs.lowPowerVisuals &&
+          prefs.lastConfettiEpochDay != todayEpochDay
+
       HomeUiState.Ready(
         sections = sections,
         totalCount = reminders.size,
+        todayCount = todayCount,
+        thisMonthCount = thisMonthCount,
+        shouldPlayDailyConfetti = shouldPlayDailyConfetti,
         searchQuery = query,
         selectedCategory = category,
         sortOption = sort,
@@ -222,18 +254,40 @@ class HomeViewModel(
     }
   }
 
+  fun markConfettiShownToday(epochDay: Long) {
+    viewModelScope.launch {
+      preferencesRepository.setLastConfettiEpochDay(epochDay)
+    }
+  }
+
   fun markDone(reminder: Reminder) {
     viewModelScope.launch {
-      reminderRepository.markReminderDone(reminder.id)
-      val updated = reminderRepository.getReminderById(reminder.id)
-      if (updated == null || updated.isCompleted) {
-        _events.emit(HomeEvent.CompletedOneTimeWithUndo(reminder.id, reminder.title))
+      val isWishEligible =
+        reminder.category == ReminderCategory.BIRTHDAY ||
+          reminder.category == ReminderCategory.ANNIVERSARY
+      if (isWishEligible) {
+        markReminderWishedUseCase.markWished(reminder.id)
+        _events.emit(HomeEvent.WishedWithUndo(previousState = reminder))
       } else {
-        val nextDate =
-          com.example.domain.time.IstDate.fromEpochMillis(updated.nextOccurrenceEpochMillis)
-            .formatShort()
-        _events.emit(HomeEvent.CompletedRecurring(reminder.title, nextDate))
+        reminderRepository.markReminderDone(reminder.id)
+        val updated = reminderRepository.getReminderById(reminder.id)
+        if (updated == null || updated.isCompleted) {
+          _events.emit(HomeEvent.CompletedOneTimeWithUndo(reminder.id, reminder.title))
+        } else {
+          val nextDate =
+            IstDate.fromEpochMillis(updated.nextOccurrenceEpochMillis).formatShort()
+          _events.emit(HomeEvent.CompletedRecurring(reminder.title, nextDate))
+        }
       }
+    }
+  }
+
+  fun undoMarkWished(previousState: Reminder) {
+    viewModelScope.launch {
+      markReminderWishedUseCase.undoMarkWished(
+        reminderId = previousState.id,
+        previousWishedYear = previousState.wishedForYear,
+      )
     }
   }
 
@@ -296,11 +350,20 @@ class HomeViewModel(
     fun factory(
       reminderRepository: ReminderRepository,
       preferencesRepository: PreferencesRepository,
+      observeHomeRemindersUseCase: ObserveHomeRemindersUseCase =
+        ObserveHomeRemindersUseCase(reminderRepository, preferencesRepository),
+      markReminderWishedUseCase: MarkReminderWishedUseCase =
+        MarkReminderWishedUseCase(reminderRepository),
     ): ViewModelProvider.Factory =
       object : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T =
-          HomeViewModel(reminderRepository, preferencesRepository) as T
+          HomeViewModel(
+            reminderRepository = reminderRepository,
+            preferencesRepository = preferencesRepository,
+            observeHomeRemindersUseCase = observeHomeRemindersUseCase,
+            markReminderWishedUseCase = markReminderWishedUseCase,
+          ) as T
       }
   }
 }

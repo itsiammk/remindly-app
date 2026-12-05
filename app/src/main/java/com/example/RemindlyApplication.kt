@@ -1,14 +1,23 @@
 package com.example
 
 import android.app.Application
+import com.example.alarm.AlarmReconcileWorker
 import com.example.alarm.AlarmScheduler
 import com.example.alarm.NotificationChannels
 import com.example.alarm.ReminderScheduler
+import com.example.backup.DefaultReminderBackupManager
+import com.example.backup.ReminderBackupManager
 import com.example.data.local.RemindlyDatabase
 import com.example.data.preferences.PreferencesRepository
 import com.example.data.repository.ReminderRepository
-import com.example.domain.model.HistoryEventType
-import com.example.domain.model.ReminderHistoryEntry
+import com.example.domain.contacts.AndroidContactsBirthdayImporter
+import com.example.domain.contacts.ContactsBirthdayImporter
+import com.example.domain.usecase.BulkSaveRemindersUseCase
+import com.example.domain.usecase.ImportContactsBirthdaysUseCase
+import com.example.domain.usecase.MarkReminderWishedUseCase
+import com.example.domain.usecase.ObserveHomeRemindersUseCase
+import com.example.domain.usecase.ReconcileAlarmsUseCase
+import com.example.domain.usecase.SaveReminderUseCase
 import com.example.widget.RemindlyWidgetUpdater
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -28,6 +37,45 @@ class AppContainer(private val application: Application) {
       onRemindersChanged = onWidgetRefreshRequested,
     )
   }
+  val contactsBirthdayImporter: ContactsBirthdayImporter by lazy {
+    AndroidContactsBirthdayImporter(application)
+  }
+  val reminderBackupManager: ReminderBackupManager by lazy {
+    DefaultReminderBackupManager(
+      reminderRepository = reminderRepository,
+      preferencesRepository = preferencesRepository,
+    )
+  }
+  val observeHomeRemindersUseCase: ObserveHomeRemindersUseCase by lazy {
+    ObserveHomeRemindersUseCase(
+      reminderRepository = reminderRepository,
+      preferencesRepository = preferencesRepository,
+    )
+  }
+  val saveReminderUseCase: SaveReminderUseCase by lazy {
+    SaveReminderUseCase(reminderRepository)
+  }
+  val bulkSaveRemindersUseCase: BulkSaveRemindersUseCase by lazy {
+    BulkSaveRemindersUseCase(reminderRepository)
+  }
+  val markReminderWishedUseCase: MarkReminderWishedUseCase by lazy {
+    MarkReminderWishedUseCase(reminderRepository)
+  }
+  val importContactsBirthdaysUseCase: ImportContactsBirthdaysUseCase by lazy {
+    ImportContactsBirthdaysUseCase(
+      contactsImporter = contactsBirthdayImporter,
+      reminderRepository = reminderRepository,
+      preferencesRepository = preferencesRepository,
+    )
+  }
+  val reconcileAlarmsUseCase: ReconcileAlarmsUseCase by lazy {
+    ReconcileAlarmsUseCase(
+      reminderRepository = reminderRepository,
+      preferencesRepository = preferencesRepository,
+      scheduler = scheduler,
+      onWidgetRefreshRequested = onWidgetRefreshRequested,
+    )
+  }
 }
 
 class RemindlyApplication : Application() {
@@ -40,27 +88,10 @@ class RemindlyApplication : Application() {
     super.onCreate()
     container = AppContainer(this)
 
+    AlarmReconcileWorker.enqueuePeriodicReconcile(this)
+
     appScope.launch {
-      val prefs = container.preferencesRepository.currentPreferences()
-      NotificationChannels.ensureChannels(this@RemindlyApplication, prefs.alarmBypassDnd)
-      val active = container.reminderRepository.getAllActiveRemindersOnce()
-      val missed = container.scheduler.rescheduleAll(active, prefs.defaultHour, prefs.defaultMinute)
-      val now = System.currentTimeMillis()
-      missed.forEach { reminder ->
-        container.reminderRepository.recordHistoryIfNotLogged(
-          ReminderHistoryEntry(
-            reminderId = reminder.id,
-            reminderTitle = reminder.title,
-            category = reminder.category,
-            eventType = HistoryEventType.MISSED,
-            deliveryChannel = reminder.primaryDeliveryChannel(),
-            occurrenceEpochMillis = reminder.nextOccurrenceEpochMillis,
-            eventEpochMillis = now,
-          )
-        )
-      }
-      container.scheduler.scheduleWeeklyBackupReminder(prefs.weeklyBackupReminderEnabled)
-      container.onWidgetRefreshRequested()
+      container.reconcileAlarmsUseCase()
     }
   }
 }

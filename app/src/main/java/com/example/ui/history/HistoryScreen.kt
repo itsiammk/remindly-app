@@ -321,7 +321,7 @@ private fun HistoryRowCard(entry: ReminderHistoryEntry) {
         Text(
           text =
             buildString {
-              append("$eventDate • $eventTime IST")
+              append("$eventDate • $eventTime")
               if (entry.offsetLabel.isNotBlank()) {
                 append(" • ${entry.offsetLabel}")
               }

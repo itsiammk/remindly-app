@@ -14,12 +14,14 @@ import com.example.domain.model.ReminderBucket
 import com.example.domain.model.ReminderHistoryEntry
 import com.example.domain.model.ReminderOffset
 import com.example.domain.model.RepeatRuleType
+import com.example.domain.time.AppTimeZone
 import com.example.domain.time.IstDate
 import com.example.domain.time.IstTime
 import com.example.domain.time.OffsetCalculator
 import com.example.domain.time.RecurrenceCalculator
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
+import java.util.TimeZone
 import java.util.UUID
 
 enum class ImportDuplicatePolicy(val label: String, val subtitle: String) {
@@ -175,11 +177,13 @@ class ReminderRepository(
   suspend fun markReminderDone(
     reminderId: Long,
     nowMillis: Long = System.currentTimeMillis(),
+    zone: TimeZone = AppTimeZone.defaultZone(),
   ) {
     val current = reminderDao.getReminderById(reminderId)?.toDomain() ?: return
     val prefs = preferencesRepository.currentPreferences()
     val completedOccurrence = current.nextOccurrenceEpochMillis
     val seriesAnchorMillis = current.activeOverrideOriginalEpochMillis ?: completedOccurrence
+    val occurrenceYear = IstDate.fromEpochMillis(completedOccurrence, zone).year
 
     if (current.repeatRule == RepeatRuleType.NONE) {
       reminderDao.updateReminder(
@@ -188,6 +192,14 @@ class ReminderRepository(
             isCompleted = true,
             lastCompletedOccurrenceEpochMillis = completedOccurrence,
             activeOverrideOriginalEpochMillis = null,
+            wishedForYear =
+              if (current.category == com.example.domain.model.ReminderCategory.BIRTHDAY ||
+                current.category == com.example.domain.model.ReminderCategory.ANNIVERSARY
+              ) {
+                occurrenceYear
+              } else {
+                current.wishedForYear
+              },
             updatedAtMillis = nowMillis,
           )
           .toEntity()
@@ -208,18 +220,31 @@ class ReminderRepository(
           defaultHour = prefs.defaultHour,
           defaultMinute = prefs.defaultMinute,
           afterEpochMillis = threshold,
+          zone = zone,
         )
+      val nextYear = IstDate.fromEpochMillis(nextOccurrence, zone).year
+      val updatedWishedForYear =
+        if (current.category == com.example.domain.model.ReminderCategory.BIRTHDAY ||
+          current.category == com.example.domain.model.ReminderCategory.ANNIVERSARY
+        ) {
+          // If still within same occurrence year (or marked today before midnight rollover), record occurrenceYear;
+          // if rolling into a future year, reset unless already matched
+          if (nextYear > occurrenceYear) null else occurrenceYear
+        } else {
+          null
+        }
       val updated =
         current.copy(
           lastCompletedOccurrenceEpochMillis = seriesAnchorMillis,
           activeOverrideOriginalEpochMillis = null,
           lastFiredOffsetForOccurrenceMillis = null,
+          wishedForYear = updatedWishedForYear,
           nextOccurrenceEpochMillis = nextOccurrence,
           updatedAtMillis = nowMillis,
         )
       reminderDao.updateReminder(updated.toEntity())
       scheduler.scheduleReminder(updated, prefs.defaultHour, prefs.defaultMinute, nowMillis)
-        if (!prefs.cancelRemainingOffsetsOnDone) {
+      if (!prefs.cancelRemainingOffsetsOnDone) {
         scheduler.scheduleRemainingOffsetsForCompletedOccurrence(
           reminder = current,
           completedOccurrenceMillis = completedOccurrence,
@@ -237,6 +262,60 @@ class ReminderRepository(
         occurrenceEpochMillis = completedOccurrence,
         eventEpochMillis = nowMillis,
       )
+    )
+    onRemindersChanged()
+  }
+
+  /**
+   * Marks a birthday/anniversary reminder as wished for its active occurrence year while keeping
+   * the card in Today/its current year slot and supporting Undo.
+   */
+  suspend fun markWished(
+    reminderId: Long,
+    nowMillis: Long = System.currentTimeMillis(),
+    zone: TimeZone = AppTimeZone.defaultZone(),
+  ): Int? {
+    val current = reminderDao.getReminderById(reminderId)?.toDomain() ?: return null
+    val previousWishedYear = current.wishedForYear
+    val targetYear =
+      if (current.nextOccurrenceEpochMillis > 0L) {
+        IstDate.fromEpochMillis(current.nextOccurrenceEpochMillis, zone).year
+      } else {
+        IstDate.today(nowMillis, zone).year
+      }
+    val updated =
+      current.copy(
+        wishedForYear = targetYear,
+        updatedAtMillis = nowMillis,
+      )
+    reminderDao.updateReminder(updated.toEntity())
+    recordHistory(
+      ReminderHistoryEntry(
+        reminderId = current.id,
+        reminderTitle = current.title,
+        category = current.category,
+        eventType = HistoryEventType.COMPLETED,
+        deliveryChannel = current.primaryDeliveryChannel(),
+        offsetLabel = "Wished $targetYear",
+        occurrenceEpochMillis = current.nextOccurrenceEpochMillis,
+        eventEpochMillis = nowMillis,
+      )
+    )
+    onRemindersChanged()
+    return previousWishedYear
+  }
+
+  suspend fun undoMarkWished(
+    reminderId: Long,
+    previousWishedForYear: Int?,
+    nowMillis: Long = System.currentTimeMillis(),
+  ) {
+    val current = reminderDao.getReminderById(reminderId)?.toDomain() ?: return
+    reminderDao.updateReminder(
+      current.copy(
+        wishedForYear = previousWishedForYear,
+        updatedAtMillis = nowMillis,
+      ).toEntity()
     )
     onRemindersChanged()
   }
@@ -609,15 +688,16 @@ class ReminderRepository(
 
   /**
    * Automatically rolls recurring yearly reminders (and date-only recurring reminders)
-   * forward to their next upcoming occurrence once their IST calendar date has passed.
-   * Returns the count of rolled-over reminders.
+   * forward to their next upcoming occurrence once their calendar date has passed in [zone].
+   * Resets [Reminder.wishedForYear] when rolling into a new year.
    */
   suspend fun rolloverPassedRecurringReminders(
     nowMillis: Long = System.currentTimeMillis(),
+    zone: TimeZone = AppTimeZone.defaultZone(),
   ): Int {
     val prefs = preferencesRepository.currentPreferences()
-    val todayIst = IstDate.today(nowMillis)
-    val startOfTodayMinusOne = todayIst.toEpochMillis(0, 0) - 1L
+    val today = IstDate.today(nowMillis, zone)
+    val startOfTodayMinusOne = today.toEpochMillis(0, 0, zone) - 1L
     val reminders = reminderDao.getAllActiveRemindersOnce().map { it.toDomain() }
 
     var rolledCount = 0
@@ -625,10 +705,10 @@ class ReminderRepository(
       if (!reminder.isActive || reminder.isCompleted || reminder.isDeleted) continue
       if (reminder.repeatRule == RepeatRuleType.NONE) continue
 
-      val occDate = IstDate.fromEpochMillis(reminder.nextOccurrenceEpochMillis)
+      val occDate = IstDate.fromEpochMillis(reminder.nextOccurrenceEpochMillis, zone)
       val shouldAutoRoll =
         (reminder.repeatRule == RepeatRuleType.YEARLY || !reminder.hasExplicitTime) &&
-          occDate < todayIst
+          occDate < today
       if (!shouldAutoRoll) continue
 
       val nextOccurrence =
@@ -637,12 +717,21 @@ class ReminderRepository(
           defaultHour = prefs.defaultHour,
           defaultMinute = prefs.defaultMinute,
           afterEpochMillis = startOfTodayMinusOne,
+          zone = zone,
         )
       if (nextOccurrence > reminder.nextOccurrenceEpochMillis) {
+        val nextOccYear = IstDate.fromEpochMillis(nextOccurrence, zone).year
+        val resetWished =
+          if (reminder.wishedForYear != null && nextOccYear != reminder.wishedForYear) {
+            null
+          } else {
+            reminder.wishedForYear
+          }
         val updated =
           reminder.copy(
             activeOverrideOriginalEpochMillis = null,
             lastFiredOffsetForOccurrenceMillis = null,
+            wishedForYear = resetWished,
             nextOccurrenceEpochMillis = nextOccurrence,
             updatedAtMillis = nowMillis,
           )

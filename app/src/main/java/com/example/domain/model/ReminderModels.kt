@@ -257,6 +257,7 @@ data class Reminder(
   val lastCompletedOccurrenceEpochMillis: Long? = null,
   val activeOverrideOriginalEpochMillis: Long? = null,
   val lastFiredOffsetForOccurrenceMillis: Long? = null,
+  val wishedForYear: Int? = null,
   val isDeleted: Boolean = false,
   val deletedAtMillis: Long? = null,
   val createdAtMillis: Long = System.currentTimeMillis(),
@@ -271,10 +272,10 @@ data class Reminder(
 }
 
 data class UserPreferences(
-  val themeMode: AppThemeMode = AppThemeMode.SYSTEM,
-  val accentPalette: AccentPalette = AccentPalette.SAGE,
+  val themeMode: AppThemeMode = AppThemeMode.AURORA,
+  val accentPalette: AccentPalette = AccentPalette.LAVENDER,
   val lowPowerVisuals: Boolean = false,
-  val defaultHour: Int = 9, // 9:00 AM IST
+  val defaultHour: Int = 9,
   val defaultMinute: Int = 0,
   val alarmSound: AlarmSoundOption = AlarmSoundOption.MORNING_CHIME,
   val vibrationPattern: VibrationPatternOption = VibrationPatternOption.STANDARD,
@@ -297,4 +298,7 @@ data class UserPreferences(
   val appLockTimeoutSeconds: Int = 0,
   val fontFamily: AppFontFamily = AppFontFamily.INTER,
   val displaySize: AppDisplaySize = AppDisplaySize.MEDIUM,
+  val lastConfettiEpochDay: Long = -1L,
+  val wishTemplateId: String = "warm_en",
+  val customWishMessage: String = "",
 )

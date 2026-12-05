@@ -59,8 +59,8 @@
     <string name="field_note_label">Note (optional)</string>
     <string name="field_note_placeholder">Gift ideas, account number, dosage…</string>
     <string name="field_category_label">Category</string>
-    <string name="field_date_label">Date (IST)</string>
-    <string name="field_time_label">Time (IST)</string>
+    <string name="field_date_label">Date</string>
+    <string name="field_time_label">Time</string>
     <string name="field_specific_time_toggle">Set specific time</string>
     <string name="field_year_known_toggle">Birth or start year known (show age / years)</string>
     <string name="field_repeat_label">Repeat</string>
@@ -72,11 +72,11 @@
     <string name="settings_accent_color">Accent Palette</string>
     <string name="settings_default_time">Default time for date-only reminders</string>
     <string name="settings_preview_title">Live Preview</string>
-    <string name="settings_offline_badge">100% Offline • All dates in IST (Asia/Kolkata)</string>
+    <string name="settings_offline_badge">100% Offline • Local device time</string>
 
     <!-- Widget -->
-    <string name="widget_description">Upcoming and missed reminders in IST from Remindly</string>
+    <string name="widget_description">Upcoming and missed reminders from Remindly</string>
     <string name="widget_title">Upcoming Reminders</string>
-    <string name="widget_empty">All caught up in IST</string>
+    <string name="widget_empty">All caught up</string>
     <string name="widget_add">Add</string>
 </resources>

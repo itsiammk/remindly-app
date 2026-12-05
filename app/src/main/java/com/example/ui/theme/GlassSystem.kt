@@ -27,6 +27,7 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -40,6 +41,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Contacts
 import androidx.compose.material.icons.outlined.PlaylistAdd
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.CalendarMonth
@@ -242,21 +244,21 @@ fun GlassSurface(
           if (palette.isDark) 0.08f else 0.96f,
           if (palette.isDark) 0.05f else 0.90f,
           palette.cardSolidFallback,
-          if (palette.isDark) 0.dp else 1.dp,
+          if (palette.isDark) RemindlyTokens.Elevation.none else RemindlyTokens.Elevation.card,
         )
       GlassLevel.BAR ->
         Quadruple(
           if (palette.isDark) 0.13f else 0.98f,
           if (palette.isDark) 0.09f else 0.94f,
           palette.barSolidFallback,
-          if (palette.isDark) 2.dp else 4.dp,
+          if (palette.isDark) 2.dp else RemindlyTokens.Elevation.bar,
         )
       GlassLevel.DIALOG ->
         Quadruple(
           if (palette.isDark) 0.96f else 0.99f,
           if (palette.isDark) 0.92f else 0.97f,
           palette.dialogSolidFallback,
-          12.dp,
+          RemindlyTokens.Elevation.dialog,
         )
     }
 
@@ -475,6 +477,33 @@ fun GlassPillButton(
         color = contentColor,
       )
     }
+  }
+}
+
+@Composable
+fun GlassChip(
+  selected: Boolean,
+  onClick: () -> Unit,
+  modifier: Modifier = Modifier,
+  enabled: Boolean = true,
+  content: @Composable RowScope.() -> Unit,
+) {
+  val palette = LocalRemindlyPalette.current
+  val chipShape = RoundedCornerShape(RemindlyTokens.Radius.chip)
+  GlassSurface(
+    level = if (selected) GlassLevel.BAR else GlassLevel.CARD,
+    shape = chipShape,
+    tintOverlay = if (selected) palette.primaryAccent else null,
+    accentBorder = if (selected) palette.primaryAccent.copy(alpha = 0.65f) else null,
+    onClick = if (enabled) onClick else null,
+    modifier = modifier.minimumInteractiveComponentSize(),
+  ) {
+    Row(
+      modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp),
+      verticalAlignment = Alignment.CenterVertically,
+      horizontalArrangement = Arrangement.spacedBy(6.dp),
+      content = content,
+    )
   }
 }
 
@@ -716,6 +745,7 @@ fun FloatingGlassBottomBar(
   onSelectTab: (MainNavTab) -> Unit,
   onAddClick: () -> Unit,
   onAddBulkClick: (() -> Unit)? = null,
+  onImportContactsClick: (() -> Unit)? = null,
   isMinimized: Boolean = false,
   isScrolledDark: Boolean = false,
   modifier: Modifier = Modifier,
@@ -726,21 +756,21 @@ fun FloatingGlassBottomBar(
   val haptic = LocalHapticFeedback.current
   var addMenuExpanded by remember { mutableStateOf(false) }
 
-  val barShape = RoundedCornerShape(24.dp)
-  val itemShape = RoundedCornerShape(12.dp)
-  val animDuration = if (perf.reducedMotion) 0 else 180
+  val barShape = RoundedCornerShape(RemindlyTokens.Radius.lg)
+  val itemShape = RoundedCornerShape(RemindlyTokens.Radius.sm)
+  val animDuration = if (perf.reducedMotion) 0 else RemindlyTokens.Motion.saveMs
   val colorSpec = tween<Color>(animDuration)
 
   // Smooth transition to rich zinc-950 dark navbar while scrolling
   val targetBarBg =
     if (isScrolledDark) {
-      Color(0xFF09090B).copy(alpha = 0.96f)
+      RemindlyTokens.ColorTokens.ScrolledNavBackground.copy(alpha = 0.96f)
     } else {
       palette.barSolidFallback.copy(alpha = if (palette.isDark) 0.94f else 0.97f)
     }
   val targetBarBorder =
     if (isScrolledDark) {
-      Color(0xFF27272A)
+      RemindlyTokens.ColorTokens.ScrolledNavBorder
     } else {
       palette.glassBorderBottom
     }
@@ -897,7 +927,7 @@ fun FloatingGlassBottomBar(
                 .background(addBg)
                 .clickable {
                   haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                  if (onAddBulkClick != null) {
+                  if (onAddBulkClick != null || onImportContactsClick != null) {
                     addMenuExpanded = true
                   } else {
                     onAddClick()
@@ -914,12 +944,12 @@ fun FloatingGlassBottomBar(
             )
           }
 
-          if (onAddBulkClick != null) {
+          if (onAddBulkClick != null || onImportContactsClick != null) {
             DropdownMenu(
               expanded = addMenuExpanded,
               onDismissRequest = { addMenuExpanded = false },
               containerColor = palette.dialogSolidFallback,
-              shape = RoundedCornerShape(12.dp),
+              shape = RoundedCornerShape(RemindlyTokens.Radius.sm),
               border = BorderStroke(1.dp, palette.glassBorderBottom),
             ) {
               DropdownMenuItem(
@@ -933,17 +963,32 @@ fun FloatingGlassBottomBar(
                 },
                 modifier = Modifier.testTag("fab_menu_add_one"),
               )
-              DropdownMenuItem(
-                text = { Text(strings.bulkAddTitle, color = palette.textPrimary) },
-                leadingIcon = {
-                  Icon(Icons.Outlined.PlaylistAdd, contentDescription = null, tint = palette.primaryAccent)
-                },
-                onClick = {
-                  addMenuExpanded = false
-                  onAddBulkClick()
-                },
-                modifier = Modifier.testTag("fab_menu_bulk_add"),
-              )
+              if (onAddBulkClick != null) {
+                DropdownMenuItem(
+                  text = { Text(strings.bulkAddTitle, color = palette.textPrimary) },
+                  leadingIcon = {
+                    Icon(Icons.Outlined.PlaylistAdd, contentDescription = null, tint = palette.primaryAccent)
+                  },
+                  onClick = {
+                    addMenuExpanded = false
+                    onAddBulkClick()
+                  },
+                  modifier = Modifier.testTag("fab_menu_bulk_add"),
+                )
+              }
+              if (onImportContactsClick != null) {
+                DropdownMenuItem(
+                  text = { Text(strings.importFromContacts, color = palette.textPrimary) },
+                  leadingIcon = {
+                    Icon(Icons.Outlined.Contacts, contentDescription = null, tint = palette.primaryAccent)
+                  },
+                  onClick = {
+                    addMenuExpanded = false
+                    onImportContactsClick()
+                  },
+                  modifier = Modifier.testTag("fab_menu_import_contacts"),
+                )
+              }
             }
           }
         }

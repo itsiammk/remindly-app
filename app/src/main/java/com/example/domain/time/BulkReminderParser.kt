@@ -112,7 +112,7 @@ data class BulkParseAnalysis(
 }
 
 /**
- * Pure offline, deterministic IST parser for multi-line bulk reminder entry.
+ * Pure offline, deterministic parser for multi-line bulk reminder entry.
  *
  * Accepts commas, spaces, dashes, pipes, or bullets as separators:
  * - "Rahul, 14 Mar"
@@ -196,14 +196,15 @@ object BulkReminderParser {
     rawText: String,
     defaults: BulkBatchDefaults,
     nowMillis: Long = System.currentTimeMillis(),
+    zone: java.util.TimeZone = AppTimeZone.defaultZone(),
   ): List<BulkReminderDraft> {
-    val todayIst = IstDate.today(nowMillis)
+    val todayDate = IstDate.today(nowMillis, zone)
     return rawText
       .lineSequence()
       .map { it.trim().replace(BULLET_PREFIX_REGEX, "").trim() }
       .filter { it.isNotEmpty() }
       .mapNotNull { line ->
-        when (val result = parseSingleLine(line, defaults, todayIst, requireExplicitDate = false)) {
+        when (val result = parseSingleLine(line, defaults, todayDate, requireExplicitDate = false)) {
           is BulkLineOutcome.Valid -> result.draft
           is BulkLineOutcome.Invalid -> null
         }
@@ -222,8 +223,9 @@ object BulkReminderParser {
     defaults: BulkBatchDefaults,
     existingReminders: List<Reminder> = emptyList(),
     nowMillis: Long = System.currentTimeMillis(),
+    zone: java.util.TimeZone = AppTimeZone.defaultZone(),
   ): BulkParseAnalysis {
-    val todayIst = IstDate.today(nowMillis)
+    val todayDate = IstDate.today(nowMillis, zone)
     val existingKeys =
       existingReminders
         .filter { !it.isDeleted }
@@ -238,7 +240,7 @@ object BulkReminderParser {
       if (cleaned.isEmpty()) return@forEachIndexed
 
       val outcome =
-        when (val parsed = parseSingleLine(cleaned, defaults, todayIst, requireExplicitDate = true)) {
+        when (val parsed = parseSingleLine(cleaned, defaults, todayDate, requireExplicitDate = true)) {
           is BulkLineOutcome.Invalid -> parsed
           is BulkLineOutcome.Valid -> {
             val key = duplicateKey(parsed.draft.title, parsed.draft.date.month, parsed.draft.date.day)

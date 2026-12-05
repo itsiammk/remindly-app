@@ -121,4 +121,47 @@ class RemindBackupCodecTest {
         is RemindParseResult.InvalidFile
     )
   }
+
+  @Test
+  fun `backup v2 preserves wishedForYear while v1 decodes with null wishedForYear`() {
+    val withWished =
+      sampleReminders().first().copy(wishedForYear = 2026)
+    val encodedV2 = RemindBackupCodec.encode(listOf(withWished), password = null)
+    val parsedV2 = RemindBackupCodec.parse(encodedV2) as RemindParseResult.Success
+    assertEquals(2026, parsedV2.payload.reminders.first().wishedForYear)
+
+    val legacyV1 =
+      """
+      {
+        "format": "com.remindly.backup",
+        "version": 1,
+        "exportedAtMillis": 1700000000000,
+        "timezone": "Asia/Kolkata",
+        "reminders": [
+          {
+            "uuid": "legacy-1",
+            "title": "Legacy Mom",
+            "category": "BIRTHDAY",
+            "anchorYear": 1970,
+            "anchorMonth": 5,
+            "anchorDay": 10,
+            "yearKnown": true,
+            "hasExplicitTime": false,
+            "hour": 9,
+            "minute": 0,
+            "repeatRule": "YEARLY",
+            "repeatInterval": 1,
+            "repeatDaysOfWeekMask": 0,
+            "isActive": true,
+            "isCompleted": false,
+            "nextOccurrenceEpochMillis": 1700000000000,
+            "offsets": []
+          }
+        ]
+      }
+      """.trimIndent()
+    val parsedV1 = RemindBackupCodec.parse(legacyV1) as RemindParseResult.Success
+    assertEquals("Legacy Mom", parsedV1.payload.reminders.first().title)
+    assertEquals(null, parsedV1.payload.reminders.first().wishedForYear)
+  }
 }

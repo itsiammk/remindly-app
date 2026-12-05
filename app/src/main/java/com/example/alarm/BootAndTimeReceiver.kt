@@ -31,32 +31,7 @@ class BootAndTimeReceiver : BroadcastReceiver() {
       try {
         val app = appContext as RemindlyApplication
         val prefs = app.container.preferencesRepository.currentPreferences()
-        NotificationChannels.ensureChannels(appContext, prefs.alarmBypassDnd)
-
-        app.container.reminderRepository.rolloverPassedRecurringReminders()
-        val activeReminders = app.container.reminderRepository.getAllActiveRemindersOnce()
-        val missed =
-          app.container.scheduler.rescheduleAll(
-            reminders = activeReminders,
-            defaultHour = prefs.defaultHour,
-            defaultMinute = prefs.defaultMinute,
-          )
-        app.container.scheduler.scheduleWeeklyBackupReminder(prefs.weeklyBackupReminderEnabled)
-
-        val now = System.currentTimeMillis()
-        missed.forEach { reminder ->
-          app.container.reminderRepository.recordHistoryIfNotLogged(
-            ReminderHistoryEntry(
-              reminderId = reminder.id,
-              reminderTitle = reminder.title,
-              category = reminder.category,
-              eventType = HistoryEventType.MISSED,
-              deliveryChannel = reminder.primaryDeliveryChannel(),
-              occurrenceEpochMillis = reminder.nextOccurrenceEpochMillis,
-              eventEpochMillis = now,
-            )
-          )
-        }
+        val missed = app.container.reconcileAlarmsUseCase()
 
         if (missed.isNotEmpty() &&
           (action == Intent.ACTION_BOOT_COMPLETED || action == Intent.ACTION_MY_PACKAGE_REPLACED) &&
@@ -69,7 +44,6 @@ class BootAndTimeReceiver : BroadcastReceiver() {
             accentColorArgb = accentColorArgbFor(prefs.themeMode),
           )
         }
-        app.container.onWidgetRefreshRequested()
       } finally {
         pendingResult.finish()
       }

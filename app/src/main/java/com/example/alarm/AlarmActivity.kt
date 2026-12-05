@@ -265,7 +265,7 @@ private fun AlarmLockScreenContent(
             }
           }
           Text(
-            text = "$dateText • IST",
+            text = dateText,
             style = MaterialTheme.typography.bodyMedium,
             color = palette.textSecondary,
           )

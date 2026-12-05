@@ -18,6 +18,7 @@ import com.example.domain.time.IstTime
 import com.example.domain.time.OffsetCalculator
 import com.example.domain.time.PlannedOffsetFire
 import com.example.domain.time.RecurrenceCalculator
+import com.example.domain.usecase.SaveReminderUseCase
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -71,7 +72,7 @@ data class ReminderEditorUiState(
         repeatDaysOfWeekMask =
           if (repeatRule == RepeatRuleType.WEEKLY) Weekday.maskOf(selectedWeekdays) else 0,
       )
-    return RecurrenceCalculator.computeInitialOccurrenceEpochMillis(
+    return RecurrenceCalculator.nextOccurrence(
       reminder = draft,
       defaultHour = defaultTime.hour,
       defaultMinute = defaultTime.minute,
@@ -96,6 +97,7 @@ class ReminderEditorViewModel(
   private val reminderRepository: ReminderRepository,
   private val preferencesRepository: PreferencesRepository,
   private val initialDate: IstDate? = null,
+  private val saveReminderUseCase: SaveReminderUseCase = SaveReminderUseCase(reminderRepository),
 ) : ViewModel() {
 
   private val _uiState = MutableStateFlow(ReminderEditorUiState())
@@ -360,6 +362,23 @@ class ReminderEditorViewModel(
     }
   }
 
+  fun onBirthdayDateSelected(month: Int, day: Int, yearKnown: Boolean, year: Int) {
+    _uiState.update { current ->
+      val safeYear = year.coerceIn(1900, 2100)
+      val safeMonth = month.coerceIn(1, 12)
+      val maxDay =
+        if (yearKnown) IstDate.lastDayOfMonth(safeYear, safeMonth)
+        else IstDate.lastDayOfMonth(2024, safeMonth)
+      val picked = IstDate(safeYear, safeMonth, day.coerceIn(1, maxDay))
+      current.copy(
+        date = picked,
+        yearKnown = yearKnown,
+        hasCustomDate = true,
+        repeatRule = RepeatRuleType.YEARLY,
+      )
+    }
+  }
+
   fun onYearKnownChanged(known: Boolean) {
     _uiState.update { it.copy(yearKnown = known) }
   }
@@ -588,7 +607,7 @@ class ReminderEditorViewModel(
           )
         }
 
-      reminderRepository.saveReminder(reminder)
+      saveReminderUseCase(reminder)
       _events.emit(EditorEvent.Saved)
     }
   }
@@ -630,6 +649,7 @@ class ReminderEditorViewModel(
       reminderRepository: ReminderRepository,
       preferencesRepository: PreferencesRepository,
       initialDate: IstDate? = null,
+      saveReminderUseCase: SaveReminderUseCase = SaveReminderUseCase(reminderRepository),
     ): ViewModelProvider.Factory =
       object : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
@@ -639,6 +659,7 @@ class ReminderEditorViewModel(
             reminderRepository = reminderRepository,
             preferencesRepository = preferencesRepository,
             initialDate = initialDate,
+            saveReminderUseCase = saveReminderUseCase,
           ) as T
       }
   }
