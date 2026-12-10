@@ -8,6 +8,8 @@ import com.example.data.repository.ReminderRepository
 import com.example.domain.model.Reminder
 import com.example.domain.model.ReminderBucket
 import com.example.domain.model.ReminderCategory
+import com.example.domain.model.ReminderGroup
+import com.example.domain.model.ReminderOffset
 import com.example.domain.model.ReminderSortOption
 import com.example.domain.model.UserPreferences
 import com.example.domain.time.AppTimeZone
@@ -39,6 +41,10 @@ sealed interface HomeUiState {
 
   data class Ready(
     val sections: List<ReminderSection>,
+    val allReminders: List<Reminder> = emptyList(),
+    val groups: List<ReminderGroup> = emptyList(),
+    val selectedGroupId: Long? = null,
+    val memberCountByGroupId: Map<Long, Int> = emptyMap(),
     val totalCount: Int,
     val todayCount: Int,
     val thisMonthCount: Int,
@@ -69,6 +75,12 @@ sealed interface HomeEvent {
   ) : HomeEvent
 
   data class BulkAdded(val count: Int) : HomeEvent
+
+  data class BulkAlertsUpdated(val count: Int) : HomeEvent
+
+  data class AddedToGroup(val count: Int, val groupName: String) : HomeEvent
+
+  data class GroupSaved(val name: String) : HomeEvent
 }
 
 class HomeViewModel(
@@ -82,6 +94,7 @@ class HomeViewModel(
 
   private val searchQuery = MutableStateFlow("")
   private val selectedCategory = MutableStateFlow<ReminderCategory?>(null)
+  private val selectedGroupId = MutableStateFlow<Long?>(null)
   private val sortOption = MutableStateFlow(ReminderSortOption.SOONEST)
   private val refreshTrigger = MutableStateFlow(0L)
 
@@ -104,18 +117,41 @@ class HomeViewModel(
     }
   }
 
-  private val filterState = combine(searchQuery, selectedCategory, sortOption) { q, cat, sort ->
-    Triple(q, cat, sort)
-  }
+  private data class FilterCriteria(
+    val query: String,
+    val category: ReminderCategory?,
+    val groupId: Long?,
+    val sort: ReminderSortOption,
+  )
+
+  private val filterState =
+    combine(searchQuery, selectedCategory, selectedGroupId, sortOption) { q, cat, grpId, sort ->
+      FilterCriteria(q, cat, grpId, sort)
+    }
 
   val uiState: StateFlow<HomeUiState> =
     combine(
       observeHomeRemindersUseCase(),
+      reminderRepository.groups,
       preferencesRepository.userPreferences,
       filterState,
       tickerFlow,
       refreshTrigger,
-    ) { reminders, prefs, (query, category, sort), tickNow, _ ->
+    ) { values ->
+      @Suppress("UNCHECKED_CAST")
+      val reminders = values[0] as List<Reminder>
+      @Suppress("UNCHECKED_CAST")
+      val groups = values[1] as List<ReminderGroup>
+      val prefs = values[2] as UserPreferences
+      val criteria = values[3] as FilterCriteria
+      val tickNow = values[4] as Long
+
+      val query = criteria.query
+      val category = criteria.category
+      val activeGroupId =
+        criteria.groupId?.takeIf { id -> groups.any { it.id == id } }
+      val sort = criteria.sort
+
       val nowMillis = maxOf(tickNow, System.currentTimeMillis())
       val todayDate = IstDate.today(nowMillis)
       val todayEpochDay = todayDate.toEpochDay()
@@ -123,15 +159,19 @@ class HomeViewModel(
       val (todayCount, thisMonthCount) =
         RecurrenceCalculator.todayAndThisMonthCounts(reminders, nowMillis)
 
+      val memberCountByGroupId =
+        reminders.mapNotNull { it.groupId }.groupingBy { it }.eachCount()
+
       val filtered =
         reminders.filter { reminder ->
           val matchesCategory = category == null || reminder.category == category
+          val matchesGroup = activeGroupId == null || reminder.groupId == activeGroupId
           val trimmedQuery = query.trim()
           val matchesQuery =
             trimmedQuery.isEmpty() ||
               reminder.title.contains(trimmedQuery, ignoreCase = true) ||
               reminder.note.contains(trimmedQuery, ignoreCase = true)
-          matchesCategory && matchesQuery
+          matchesCategory && matchesGroup && matchesQuery
         }
 
       val sorted =
@@ -213,6 +253,10 @@ class HomeViewModel(
 
       HomeUiState.Ready(
         sections = sections,
+        allReminders = reminders,
+        groups = groups,
+        selectedGroupId = activeGroupId,
+        memberCountByGroupId = memberCountByGroupId,
         totalCount = reminders.size,
         todayCount = todayCount,
         thisMonthCount = thisMonthCount,
@@ -238,6 +282,10 @@ class HomeViewModel(
     selectedCategory.value = if (selectedCategory.value == category) null else category
   }
 
+  fun onGroupSelected(groupId: Long?) {
+    selectedGroupId.value = if (selectedGroupId.value == groupId) null else groupId
+  }
+
   fun onSortOptionSelected(option: ReminderSortOption) {
     sortOption.value = option
   }
@@ -245,6 +293,68 @@ class HomeViewModel(
   fun clearFilters() {
     searchQuery.value = ""
     selectedCategory.value = null
+    selectedGroupId.value = null
+  }
+
+  fun bulkUpdateOffsets(reminderIds: Collection<Long>, offsets: List<ReminderOffset>) {
+    viewModelScope.launch {
+      val updated = reminderRepository.bulkUpdateReminderOffsets(reminderIds, offsets)
+      if (updated > 0) {
+        _events.emit(HomeEvent.BulkAlertsUpdated(updated))
+      }
+    }
+  }
+
+  fun saveGroup(
+    group: ReminderGroup,
+    selectedMemberIds: Set<Long>,
+    applyOffsetsToMembers: Boolean,
+  ) {
+    viewModelScope.launch {
+      reminderRepository.saveGroup(
+        group = group,
+        selectedMemberIds = selectedMemberIds,
+        applyOffsetsToMembers = applyOffsetsToMembers,
+      )
+      _events.emit(HomeEvent.GroupSaved(group.name.trim()))
+    }
+  }
+
+  fun assignRemindersToGroup(
+    reminderIds: Collection<Long>,
+    group: ReminderGroup,
+    applyGroupOffsets: Boolean,
+  ) {
+    viewModelScope.launch {
+      val count =
+        reminderRepository.assignRemindersToGroup(
+          reminderIds = reminderIds,
+          groupId = group.id,
+          applyGroupOffsets = applyGroupOffsets,
+        )
+      if (count > 0) {
+        _events.emit(HomeEvent.AddedToGroup(count, group.name))
+      }
+    }
+  }
+
+  fun removeRemindersFromGroup(reminderIds: Collection<Long>) {
+    viewModelScope.launch {
+      reminderRepository.assignRemindersToGroup(
+        reminderIds = reminderIds,
+        groupId = null,
+        applyGroupOffsets = false,
+      )
+    }
+  }
+
+  fun deleteGroup(group: ReminderGroup) {
+    if (selectedGroupId.value == group.id) {
+      selectedGroupId.value = null
+    }
+    viewModelScope.launch {
+      reminderRepository.deleteGroup(group.id)
+    }
   }
 
   fun refreshNow() {

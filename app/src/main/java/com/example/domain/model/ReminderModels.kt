@@ -235,6 +235,15 @@ data class ReminderOffset(
   }
 }
 
+data class ReminderGroup(
+  val id: Long = 0,
+  val name: String,
+  val colorKey: String = "violet",
+  val offsets: List<ReminderOffset> = emptyList(),
+  val createdAtMillis: Long = System.currentTimeMillis(),
+  val updatedAtMillis: Long = System.currentTimeMillis(),
+)
+
 data class Reminder(
   val id: Long = 0,
   val uuid: String = UUID.randomUUID().toString(),
@@ -258,6 +267,7 @@ data class Reminder(
   val activeOverrideOriginalEpochMillis: Long? = null,
   val lastFiredOffsetForOccurrenceMillis: Long? = null,
   val wishedForYear: Int? = null,
+  val groupId: Long? = null,
   val isDeleted: Boolean = false,
   val deletedAtMillis: Long? = null,
   val createdAtMillis: Long = System.currentTimeMillis(),

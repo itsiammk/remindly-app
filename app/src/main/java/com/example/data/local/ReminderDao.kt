@@ -163,4 +163,90 @@ interface ReminderDao {
 
   @Query("DELETE FROM reminder_history")
   suspend fun clearHistory()
+
+  // --- Bulk Offset Update (strictly preserves DOB, title, time, repeat, group) ---
+
+  @Transaction
+  suspend fun replaceOffsetsForReminder(
+    reminderId: Long,
+    offsets: List<ReminderOffsetEntity>,
+    updatedAtMillis: Long,
+  ) {
+    deleteOffsetsForReminder(reminderId)
+    if (offsets.isNotEmpty()) {
+      insertOffsets(offsets.map { it.copy(id = 0, reminderId = reminderId) })
+    }
+    touchReminderUpdatedAt(reminderId, updatedAtMillis)
+  }
+
+  @Query("UPDATE reminders SET updatedAtMillis = :updatedAtMillis WHERE id = :reminderId")
+  suspend fun touchReminderUpdatedAt(reminderId: Long, updatedAtMillis: Long)
+
+  // --- Groups & Memberships ---
+
+  @Transaction
+  @Query("SELECT * FROM reminder_groups ORDER BY name COLLATE NOCASE ASC, id ASC")
+  fun observeGroups(): Flow<List<ReminderGroupWithOffsets>>
+
+  @Transaction
+  @Query("SELECT * FROM reminder_groups ORDER BY name COLLATE NOCASE ASC, id ASC")
+  suspend fun getGroupsOnce(): List<ReminderGroupWithOffsets>
+
+  @Transaction
+  @Query("SELECT * FROM reminder_groups WHERE id = :id LIMIT 1")
+  suspend fun getGroupById(id: Long): ReminderGroupWithOffsets?
+
+  @Insert(onConflict = OnConflictStrategy.REPLACE)
+  suspend fun insertGroup(group: ReminderGroupEntity): Long
+
+  @Update
+  suspend fun updateGroup(group: ReminderGroupEntity)
+
+  @Insert(onConflict = OnConflictStrategy.REPLACE)
+  suspend fun insertGroupOffsets(offsets: List<ReminderGroupOffsetEntity>)
+
+  @Query("DELETE FROM reminder_group_offsets WHERE groupId = :groupId")
+  suspend fun deleteOffsetsForGroup(groupId: Long)
+
+  @Transaction
+  suspend fun upsertGroupWithOffsets(
+    group: ReminderGroupEntity,
+    offsets: List<ReminderGroupOffsetEntity>,
+  ): Long {
+    val savedId =
+      if (group.id == 0L) {
+        insertGroup(group)
+      } else {
+        updateGroup(group)
+        group.id
+      }
+    deleteOffsetsForGroup(savedId)
+    if (offsets.isNotEmpty()) {
+      insertGroupOffsets(offsets.map { it.copy(id = 0, groupId = savedId) })
+    }
+    return savedId
+  }
+
+  @Query("UPDATE reminders SET groupId = :groupId, updatedAtMillis = :updatedAtMillis WHERE id IN (:reminderIds)")
+  suspend fun updateGroupIdForReminders(
+    reminderIds: List<Long>,
+    groupId: Long?,
+    updatedAtMillis: Long,
+  )
+
+  @Query("UPDATE reminders SET groupId = NULL, updatedAtMillis = :updatedAtMillis WHERE groupId = :groupId")
+  suspend fun clearGroupFromAllReminders(groupId: Long, updatedAtMillis: Long)
+
+  @Query("DELETE FROM reminder_groups WHERE id = :groupId")
+  suspend fun hardDeleteGroup(groupId: Long)
+
+  @Transaction
+  suspend fun deleteGroupAndUnassign(groupId: Long, updatedAtMillis: Long) {
+    clearGroupFromAllReminders(groupId, updatedAtMillis)
+    hardDeleteGroup(groupId)
+  }
+
+  @Transaction
+  @Query("SELECT * FROM reminders WHERE groupId = :groupId AND isDeleted = 0")
+  suspend fun getRemindersByGroupIdOnce(groupId: Long): List<ReminderWithOffsets>
 }

@@ -266,7 +266,7 @@ class StaffUpgradeTests {
 
     val migratedDb =
       Room.databaseBuilder(context, RemindlyDatabase::class.java, dbFile.absolutePath)
-        .addMigrations(RemindlyDatabase.MIGRATION_3_4)
+        .addMigrations(RemindlyDatabase.MIGRATION_3_4, RemindlyDatabase.MIGRATION_4_5)
         .allowMainThreadQueries()
         .build()
     try {

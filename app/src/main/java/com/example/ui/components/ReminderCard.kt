@@ -213,6 +213,8 @@ fun ReminderCard(
   onSkipOccurrence: () -> Unit = {},
   onMoveOccurrence: () -> Unit = {},
   onSendWish: (() -> Unit)? = null,
+  groupName: String? = null,
+  groupColor: Color? = null,
 ) {
   val palette = LocalRemindlyPalette.current
   val strings = LocalStrings.current
@@ -447,6 +449,32 @@ fun ReminderCard(
                 tint = palette.textSecondary,
                 modifier = Modifier.size(13.dp),
               )
+            }
+            if (!groupName.isNullOrBlank()) {
+              val tagColor = groupColor ?: palette.primaryAccent
+              Row(
+                modifier =
+                  Modifier.clip(RoundedCornerShape(6.dp))
+                    .background(tagColor.copy(alpha = 0.14f))
+                    .border(0.75.dp, tagColor.copy(alpha = 0.35f), RoundedCornerShape(6.dp))
+                    .padding(horizontal = 6.dp, vertical = 1.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+              ) {
+                Box(
+                  modifier =
+                    Modifier.size(5.dp)
+                      .clip(CircleShape)
+                      .background(tagColor),
+                )
+                Text(
+                  text = groupName,
+                  style = MaterialTheme.typography.labelSmall,
+                  color = tagColor,
+                  maxLines = 1,
+                  overflow = TextOverflow.Ellipsis,
+                )
+              }
             }
           }
         }

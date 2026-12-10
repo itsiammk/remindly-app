@@ -14,8 +14,10 @@ import androidx.sqlite.db.SupportSQLiteDatabase
     ReminderOffsetEntity::class,
     ReminderOccurrenceOverrideEntity::class,
     ReminderHistoryEntity::class,
+    ReminderGroupEntity::class,
+    ReminderGroupOffsetEntity::class,
   ],
-  version = 4,
+  version = 5,
   exportSchema = false,
 )
 @TypeConverters(ReminderConverters::class)
@@ -71,6 +73,47 @@ abstract class RemindlyDatabase : RoomDatabase() {
         }
       }
 
+    val MIGRATION_4_5 =
+      object : Migration(4, 5) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+          db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS `reminder_groups` (
+              `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+              `name` TEXT NOT NULL,
+              `colorKey` TEXT NOT NULL,
+              `createdAtMillis` INTEGER NOT NULL,
+              `updatedAtMillis` INTEGER NOT NULL
+            )
+            """.trimIndent()
+          )
+          db.execSQL(
+            "CREATE INDEX IF NOT EXISTS `index_reminder_groups_name` ON `reminder_groups` (`name`)"
+          )
+          db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS `reminder_group_offsets` (
+              `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+              `groupId` INTEGER NOT NULL,
+              `offsetType` TEXT NOT NULL,
+              `offsetValue` INTEGER NOT NULL,
+              `exactEpochMillis` INTEGER,
+              `deliveryChannel` TEXT NOT NULL,
+              `isEnabled` INTEGER NOT NULL,
+              FOREIGN KEY(`groupId`) REFERENCES `reminder_groups`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE
+            )
+            """.trimIndent()
+          )
+          db.execSQL(
+            "CREATE INDEX IF NOT EXISTS `index_reminder_group_offsets_groupId` ON `reminder_group_offsets` (`groupId`)"
+          )
+          db.execSQL("ALTER TABLE reminders ADD COLUMN groupId INTEGER")
+          db.execSQL(
+            "CREATE INDEX IF NOT EXISTS `index_reminders_groupId` ON `reminders` (`groupId`)"
+          )
+        }
+      }
+
     fun getInstance(context: Context): RemindlyDatabase =
       instance
         ?: synchronized(this) {
@@ -80,7 +123,7 @@ abstract class RemindlyDatabase : RoomDatabase() {
                 RemindlyDatabase::class.java,
                 "remindly.db",
               )
-              .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
+              .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
               .build()
               .also { instance = it }
         }

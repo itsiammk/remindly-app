@@ -8,6 +8,7 @@ import com.example.data.repository.ReminderRepository
 import com.example.domain.model.DeliveryChannel
 import com.example.domain.model.Reminder
 import com.example.domain.model.ReminderCategory
+import com.example.domain.model.ReminderGroup
 import com.example.domain.model.ReminderOffset
 import com.example.domain.model.RepeatRuleType
 import com.example.domain.model.UserPreferences
@@ -19,6 +20,7 @@ import com.example.domain.time.BulkReminderDraft
 import com.example.domain.time.BulkReminderParser
 import com.example.domain.time.IstDate
 import com.example.domain.time.IstTime
+import com.example.domain.time.OffsetCalculator
 import com.example.domain.usecase.BulkSaveRemindersUseCase
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -52,6 +54,8 @@ data class BulkReminderUiState(
   val mode: BulkEntryMode = BulkEntryMode.QUICK_LIST,
   val quickText: String = "",
   val batchDefaults: BulkBatchDefaults = BulkBatchDefaults(),
+  val groups: List<ReminderGroup> = emptyList(),
+  val selectedGroupId: Long? = null,
   val existingReminders: List<Reminder> = emptyList(),
   val analysis: BulkParseAnalysis = BulkParseAnalysis(),
   val parsedDrafts: List<BulkReminderDraft> = emptyList(),
@@ -94,7 +98,7 @@ class BulkReminderViewModel(
   private val _uiState = MutableStateFlow(BulkReminderUiState())
   val uiState: StateFlow<BulkReminderUiState> = _uiState.asStateFlow()
 
-  private val _events = MutableSharedFlow<BulkEvent>()
+  private val _events = MutableSharedFlow<BulkEvent>(extraBufferCapacity = 8)
   val events = _events.asSharedFlow()
 
   private var nextRowId = 1L
@@ -103,6 +107,7 @@ class BulkReminderViewModel(
     viewModelScope.launch {
       val prefs = preferencesRepository.currentPreferences()
       val existing = reminderRepository.getAllNonDeletedRemindersOnce()
+      val groups = reminderRepository.getGroupsOnce()
       val today = IstDate.today()
       val defaultTime = IstTime(prefs.defaultHour, prefs.defaultMinute)
       val defaults =
@@ -123,10 +128,16 @@ class BulkReminderViewModel(
           isLoading = false,
           mode = BulkEntryMode.QUICK_LIST,
           batchDefaults = defaults,
+          groups = groups,
           existingReminders = existing,
           cardRows = initialRows,
           prefs = prefs,
         )
+    }
+    viewModelScope.launch {
+      reminderRepository.groups.collect { latest ->
+        _uiState.update { it.copy(groups = latest) }
+      }
     }
   }
 
@@ -230,6 +241,30 @@ class BulkReminderViewModel(
         parsedDrafts = analysis.validNonDuplicateDrafts,
         errorMessage = null,
       )
+    }
+  }
+
+  fun updateValidEntryInline(
+    lineIndex: Int,
+    newTitle: String,
+    newDate: IstDate,
+    yearKnown: Boolean,
+    hasExplicitTime: Boolean,
+    time: IstTime,
+  ) {
+    val cleanTitle = newTitle.trim().replace(",", " ")
+    if (cleanTitle.isEmpty()) return
+    val datePart = if (yearKnown) newDate.formatShort() else newDate.formatDayMonth()
+    val updatedLine =
+      if (hasExplicitTime) "$cleanTitle, $datePart, ${time.format12Hour()}"
+      else "$cleanTitle, $datePart"
+    updateLineInline(lineIndex, updatedLine)
+  }
+
+  fun onBatchGroupSelected(groupId: Long?) {
+    _uiState.update { current ->
+      val next = if (current.selectedGroupId == groupId) null else groupId
+      current.copy(selectedGroupId = next)
     }
   }
 
@@ -509,21 +544,30 @@ class BulkReminderViewModel(
 
     _uiState.update { it.copy(isSaving = true, errorMessage = null) }
     viewModelScope.launch {
+      val selectedGroup =
+        state.selectedGroupId?.let { gid -> state.groups.firstOrNull { it.id == gid } }
+      val groupOffsets =
+        selectedGroup
+          ?.offsets
+          ?.takeIf { it.isNotEmpty() }
+          ?.let { OffsetCalculator.deduplicateOffsets(it) }
       val reminders =
         drafts.map { draft ->
           val base = draft.toReminder(defaultTime)
           val offsets =
-            ReminderOffset.defaultOffsets(
-              channel = draft.channel,
-              includeAtTime = !base.hasExplicitTime || prefs.defaultIncludeAtTimeForTimed,
-              include1DayBefore = prefs.defaultInclude1DayBefore,
-              include4HoursBefore = prefs.defaultInclude4HoursBefore,
-              include5MinutesBefore = prefs.defaultInclude5MinutesBefore,
-              includeFallback8Am = prefs.defaultIncludeFallback8Am,
-            )
-          base.copy(offsets = offsets)
+            groupOffsets
+              ?: ReminderOffset.defaultOffsets(
+                channel = draft.channel,
+                includeAtTime = !base.hasExplicitTime || prefs.defaultIncludeAtTimeForTimed,
+                include1DayBefore = prefs.defaultInclude1DayBefore,
+                include4HoursBefore = prefs.defaultInclude4HoursBefore,
+                include5MinutesBefore = prefs.defaultInclude5MinutesBefore,
+                includeFallback8Am = prefs.defaultIncludeFallback8Am,
+              )
+          base.copy(groupId = selectedGroup?.id, offsets = offsets)
         }
       val savedIds = bulkSaveRemindersUseCase(reminders)
+      _uiState.update { it.copy(isSaving = false) }
       _events.emit(BulkEvent.Saved(savedIds.size))
     }
   }

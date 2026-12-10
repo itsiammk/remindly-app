@@ -12,6 +12,47 @@ import com.example.domain.model.ReminderCategory
 import com.example.domain.model.RepeatRuleType
 import java.util.Locale
 
+data class RemindlyGroupExtraStrings(
+  // Multi-select & Bulk alerts
+  val selectLabel: String,
+  val bulkEditAlertsLabel: String,
+  val bulkEditAlertsTitle: String,
+  val bulkEditAlertsSubtitle: (Int) -> String,
+  val bulkAlertsApplyButton: (Int) -> String,
+  val bulkAlertsUpdatedSnackbar: (Int) -> String,
+  // Groups
+  val groupsLabel: String,
+  val allGroupsLabel: String,
+  val newGroupLabel: String,
+  val editGroupLabel: String,
+  val manageGroupsLabel: String,
+  val addToGroupLabel: String,
+  val groupNameLabel: String,
+  val groupNamePlaceholder: String,
+  val groupQuickPicksLabel: String,
+  val groupColorLabel: String,
+  val groupAlertsTitle: String,
+  val groupApplyAlertsToMembers: String,
+  val groupMembersTitle: (Int) -> String,
+  val groupSearchContactsPlaceholder: String,
+  val groupNoContactsYet: String,
+  val groupNoGroupsYet: String,
+  val groupSaveButton: String,
+  val groupDeleteConfirmTitle: String,
+  val groupDeleteConfirmBody: (String) -> String,
+  val groupRemoveFromGroup: String,
+  val groupOptionalFieldLabel: String,
+  val groupNoneLabel: String,
+  val groupAddedMembersSnackbar: (Int, String) -> String,
+  val groupSavedSnackbar: (String) -> String,
+  // Editable Live Previews
+  val editPreviewLabel: String,
+  val previewNameLabel: String,
+  val previewNoteLabel: String,
+  val previewResetLabel: String,
+  val editEntryLabel: String,
+)
+
 data class RemindlyStrings(
   val appName: String,
   val tagline: String,
@@ -227,7 +268,44 @@ data class RemindlyStrings(
   val wishAllDialogTitle: String,
   val daySingular: String,
   val daysPlural: String,
+  val groupExtra: RemindlyGroupExtraStrings,
 ) {
+  val selectLabel: String get() = groupExtra.selectLabel
+  val bulkEditAlertsLabel: String get() = groupExtra.bulkEditAlertsLabel
+  val bulkEditAlertsTitle: String get() = groupExtra.bulkEditAlertsTitle
+  val bulkEditAlertsSubtitle: (Int) -> String get() = groupExtra.bulkEditAlertsSubtitle
+  val bulkAlertsApplyButton: (Int) -> String get() = groupExtra.bulkAlertsApplyButton
+  val bulkAlertsUpdatedSnackbar: (Int) -> String get() = groupExtra.bulkAlertsUpdatedSnackbar
+  val groupsLabel: String get() = groupExtra.groupsLabel
+  val allGroupsLabel: String get() = groupExtra.allGroupsLabel
+  val newGroupLabel: String get() = groupExtra.newGroupLabel
+  val editGroupLabel: String get() = groupExtra.editGroupLabel
+  val manageGroupsLabel: String get() = groupExtra.manageGroupsLabel
+  val addToGroupLabel: String get() = groupExtra.addToGroupLabel
+  val groupNameLabel: String get() = groupExtra.groupNameLabel
+  val groupNamePlaceholder: String get() = groupExtra.groupNamePlaceholder
+  val groupQuickPicksLabel: String get() = groupExtra.groupQuickPicksLabel
+  val groupColorLabel: String get() = groupExtra.groupColorLabel
+  val groupAlertsTitle: String get() = groupExtra.groupAlertsTitle
+  val groupApplyAlertsToMembers: String get() = groupExtra.groupApplyAlertsToMembers
+  val groupMembersTitle: (Int) -> String get() = groupExtra.groupMembersTitle
+  val groupSearchContactsPlaceholder: String get() = groupExtra.groupSearchContactsPlaceholder
+  val groupNoContactsYet: String get() = groupExtra.groupNoContactsYet
+  val groupNoGroupsYet: String get() = groupExtra.groupNoGroupsYet
+  val groupSaveButton: String get() = groupExtra.groupSaveButton
+  val groupDeleteConfirmTitle: String get() = groupExtra.groupDeleteConfirmTitle
+  val groupDeleteConfirmBody: (String) -> String get() = groupExtra.groupDeleteConfirmBody
+  val groupRemoveFromGroup: String get() = groupExtra.groupRemoveFromGroup
+  val groupOptionalFieldLabel: String get() = groupExtra.groupOptionalFieldLabel
+  val groupNoneLabel: String get() = groupExtra.groupNoneLabel
+  val groupAddedMembersSnackbar: (Int, String) -> String get() = groupExtra.groupAddedMembersSnackbar
+  val groupSavedSnackbar: (String) -> String get() = groupExtra.groupSavedSnackbar
+  val editPreviewLabel: String get() = groupExtra.editPreviewLabel
+  val previewNameLabel: String get() = groupExtra.previewNameLabel
+  val previewNoteLabel: String get() = groupExtra.previewNoteLabel
+  val previewResetLabel: String get() = groupExtra.previewResetLabel
+  val editEntryLabel: String get() = groupExtra.editEntryLabel
+
   fun bucketTitle(bucket: ReminderBucket): String =
     when (this) {
       HindiStrings ->
@@ -539,6 +617,50 @@ val EnglishStrings =
     wishAllDialogTitle = "Send birthday wishes",
     daySingular = "day",
     daysPlural = "days",
+    groupExtra =
+      RemindlyGroupExtraStrings(
+        selectLabel = "Select",
+        bulkEditAlertsLabel = "Alerts",
+        bulkEditAlertsTitle = "When to remind you",
+        bulkEditAlertsSubtitle = { count ->
+          "Updates alerts for $count selected • names, birthdates & repeats stay unchanged"
+        },
+        bulkAlertsApplyButton = { count -> "Apply to $count selected" },
+        bulkAlertsUpdatedSnackbar = { count ->
+          if (count == 1) "Updated alerts for 1 reminder" else "Updated alerts for $count reminders"
+        },
+        groupsLabel = "Groups",
+        allGroupsLabel = "All groups",
+        newGroupLabel = "New group",
+        editGroupLabel = "Edit group",
+        manageGroupsLabel = "Manage groups",
+        addToGroupLabel = "Group",
+        groupNameLabel = "Group name",
+        groupNamePlaceholder = "e.g. Office, College, School…",
+        groupQuickPicksLabel = "Quick presets",
+        groupColorLabel = "Tag color",
+        groupAlertsTitle = "When to remind you (Group default)",
+        groupApplyAlertsToMembers = "Apply these alerts to all group members",
+        groupMembersTitle = { count -> "Members ($count selected)" },
+        groupSearchContactsPlaceholder = "Search contacts / reminders…",
+        groupNoContactsYet = "No saved reminders yet. You can add members later.",
+        groupNoGroupsYet = "Create groups like Office, College, or School to manage reminders together.",
+        groupSaveButton = "Save group",
+        groupDeleteConfirmTitle = "Delete group?",
+        groupDeleteConfirmBody = { name -> "Remove \"$name\"? Members will stay saved without a group." },
+        groupRemoveFromGroup = "Remove from group",
+        groupOptionalFieldLabel = "Group (optional)",
+        groupNoneLabel = "No group",
+        groupAddedMembersSnackbar = { count, groupName ->
+          if (count == 1) "Added 1 reminder to $groupName" else "Added $count reminders to $groupName"
+        },
+        groupSavedSnackbar = { name -> "Saved group \"$name\"" },
+        editPreviewLabel = "Edit preview",
+        previewNameLabel = "Preview name",
+        previewNoteLabel = "Preview note",
+        previewResetLabel = "Reset",
+        editEntryLabel = "Edit entry",
+      ),
   )
 
 val HindiStrings =
@@ -763,6 +885,46 @@ val HindiStrings =
     wishAllDialogTitle = "जन्मदिन की शुभकामनाएं भेजें",
     daySingular = "दिन",
     daysPlural = "दिन",
+    groupExtra =
+      RemindlyGroupExtraStrings(
+        selectLabel = "चुनें",
+        bulkEditAlertsLabel = "अलर्ट",
+        bulkEditAlertsTitle = "कब याद दिलाएं",
+        bulkEditAlertsSubtitle = { count ->
+          "चुने गए $count के अलर्ट बदलेंगे • नाम, जन्मतिथि और दोहराव नहीं बदलेंगे"
+        },
+        bulkAlertsApplyButton = { count -> "चुने गए $count पर लागू करें" },
+        bulkAlertsUpdatedSnackbar = { count -> "$count रिमाइंडर के अलर्ट अपडेट किए गए" },
+        groupsLabel = "समूह",
+        allGroupsLabel = "सभी समूह",
+        newGroupLabel = "नया समूह",
+        editGroupLabel = "समूह बदलें",
+        manageGroupsLabel = "समूह प्रबंधन",
+        addToGroupLabel = "समूह",
+        groupNameLabel = "समूह का नाम",
+        groupNamePlaceholder = "जैसे Office, College, School…",
+        groupQuickPicksLabel = "त्वरित नाम",
+        groupColorLabel = "टैग रंग",
+        groupAlertsTitle = "समूह के लिए कब याद दिलाएं",
+        groupApplyAlertsToMembers = "ये अलर्ट समूह के सभी सदस्यों पर लागू करें",
+        groupMembersTitle = { count -> "सदस्य ($count चुने गए)" },
+        groupSearchContactsPlaceholder = "संपर्क / रिमाइंडर खोजें…",
+        groupNoContactsYet = "अभी कोई रिमाइंडर नहीं है। आप बाद में जोड़ सकते हैं।",
+        groupNoGroupsYet = "Office, College या School जैसे समूह बनाएं ताकि सब एक साथ संभल सकें।",
+        groupSaveButton = "समूह सहेजें",
+        groupDeleteConfirmTitle = "समूह हटाएं?",
+        groupDeleteConfirmBody = { name -> "\"$name\" समूह हटाएं? सभी सदस्य बिना समूह के सुरक्षित रहेंगे।" },
+        groupRemoveFromGroup = "समूह से हटाएं",
+        groupOptionalFieldLabel = "समूह (वैकल्पिक)",
+        groupNoneLabel = "कोई समूह नहीं",
+        groupAddedMembersSnackbar = { count, groupName -> "$count रिमाइंडर \"$groupName\" में जोड़े गए" },
+        groupSavedSnackbar = { name -> "समूह \"$name\" सहेजा गया" },
+        editPreviewLabel = "झलक बदलें",
+        previewNameLabel = "झलक नाम",
+        previewNoteLabel = "झलक नोट",
+        previewResetLabel = "रीसेट",
+        editEntryLabel = "प्रविष्टि बदलें",
+      ),
   )
 
 fun stringsForLanguage(language: AppLanguage): RemindlyStrings =

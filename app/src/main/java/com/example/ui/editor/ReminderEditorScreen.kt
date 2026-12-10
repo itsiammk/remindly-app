@@ -44,19 +44,17 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material.icons.outlined.Alarm
 import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material.icons.outlined.CardGiftcard
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.EditCalendar
 import androidx.compose.material.icons.outlined.NotificationsActive
-import androidx.compose.material.icons.outlined.NotificationsNone
 import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.outlined.SkipNext
 import androidx.compose.material.icons.rounded.Add
@@ -70,7 +68,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -93,15 +90,12 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.R
-import com.example.domain.model.DeliveryChannel
-import com.example.domain.model.OffsetType
 import com.example.domain.model.Reminder
 import com.example.domain.model.ReminderCategory
 import com.example.domain.model.RepeatRuleType
@@ -109,11 +103,12 @@ import com.example.domain.model.Weekday
 import com.example.domain.time.AppTimeZone
 import com.example.domain.time.IstDate
 import com.example.domain.time.IstTime
-import com.example.domain.time.OffsetCalculator
 import com.example.ui.components.BirthdayMonthDayPickerDialog
+import com.example.ui.components.GroupColorPreset
 import com.example.ui.components.IstDatePickerDialog
 import com.example.ui.components.IstTimePickerDialog
 import com.example.ui.components.SendWishBottomSheet
+import com.example.ui.components.WhenToRemindYouEditor
 import com.example.ui.components.categoryIcon
 import com.example.ui.components.categoryStyle
 import com.example.ui.localization.LocalStrings
@@ -295,7 +290,6 @@ fun ReminderEditorSheetContent(
   var showBirthdayPicker by remember { mutableStateOf(false) }
   var showTimePicker by remember { mutableStateOf(false) }
   var showDeleteConfirm by remember { mutableStateOf(false) }
-  var showCustomOffsetDialog by remember { mutableStateOf(false) }
   var showMoveOccDatePicker by remember { mutableStateOf(false) }
   var moveOccPendingDate by remember { mutableStateOf<IstDate?>(null) }
   var showSendWishDialog by remember { mutableStateOf(false) }
@@ -305,6 +299,7 @@ fun ReminderEditorSheetContent(
   }
   val titleFocusRequester = remember { FocusRequester() }
   val categoryRowState = rememberLazyListState()
+  val groupRowState = rememberLazyListState()
   val repeatRowState = rememberLazyListState()
 
   LaunchedEffect(state.isLoading, state.isEditMode) {
@@ -535,6 +530,76 @@ fun ReminderEditorSheetContent(
                     color = if (selected) palette.textPrimary else palette.textSecondary,
                     maxLines = 1,
                   )
+                }
+              }
+            }
+          }
+        }
+
+        // 2b. Optional Group selector (Office, College, School...)
+        if (state.groups.isNotEmpty()) {
+          Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(
+              text = strings.groupOptionalFieldLabel.uppercase(),
+              style = MaterialTheme.typography.titleSmall,
+              color = palette.textSecondary,
+              modifier = Modifier.padding(horizontal = 20.dp),
+            )
+            val selectedGrpIdx =
+              if (state.groupId == null) 0
+              else (state.groups.indexOfFirst { it.id == state.groupId } + 1).coerceAtLeast(0)
+            FadingSnapChipLazyRow(
+              selectedIndex = selectedGrpIdx,
+              listState = groupRowState,
+              contentPadding = PaddingValues(start = 20.dp, end = 36.dp),
+              horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+              item(key = "editor_group_none") {
+                val selected = state.groupId == null
+                GlassSurface(
+                  level = if (selected) GlassLevel.BAR else GlassLevel.CARD,
+                  shape = RoundedCornerShape(RemindlyTokens.Radius.chip),
+                  tintOverlay = if (selected) palette.primaryAccent else null,
+                  accentBorder = if (selected) palette.primaryAccent.copy(alpha = 0.55f) else null,
+                  onClick = { viewModel.onGroupSelected(null) },
+                  modifier = Modifier.testTag("editor_group_none"),
+                ) {
+                  Text(
+                    text = strings.groupNoneLabel,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = if (selected) palette.primaryAccent else palette.textSecondary,
+                    maxLines = 1,
+                    modifier = Modifier.padding(horizontal = 13.dp, vertical = 9.dp),
+                  )
+                }
+              }
+              items(state.groups, key = { it.id }) { grp ->
+                val selected = state.groupId == grp.id
+                val grpColor = GroupColorPreset.colorForKey(grp.colorKey)
+                GlassSurface(
+                  level = if (selected) GlassLevel.BAR else GlassLevel.CARD,
+                  shape = RoundedCornerShape(RemindlyTokens.Radius.chip),
+                  tintOverlay = if (selected) grpColor else null,
+                  accentBorder =
+                    if (selected) grpColor.copy(alpha = 0.70f) else grpColor.copy(alpha = 0.28f),
+                  onClick = { viewModel.onGroupSelected(grp.id) },
+                  modifier = Modifier.testTag("editor_group_${grp.id}"),
+                ) {
+                  Row(
+                    modifier = Modifier.padding(horizontal = 13.dp, vertical = 9.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(7.dp),
+                  ) {
+                    Box(
+                      modifier = Modifier.size(9.dp).clip(CircleShape).background(grpColor),
+                    )
+                    Text(
+                      text = grp.name,
+                      style = MaterialTheme.typography.labelMedium,
+                      color = if (selected) palette.textPrimary else palette.textSecondary,
+                      maxLines = 1,
+                    )
+                  }
                 }
               }
             }
@@ -978,125 +1043,15 @@ fun ReminderEditorSheetContent(
                 }
               }
 
-              // Simplified When to remind you (checkbox + label + single alarm/notify toggle + custom delete only)
-              Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Row(
-                  modifier = Modifier.fillMaxWidth(),
-                  verticalAlignment = Alignment.CenterVertically,
-                  horizontalArrangement = Arrangement.SpaceBetween,
-                ) {
-                  Text(
-                    text = "WHEN TO REMIND YOU",
-                    style = MaterialTheme.typography.titleSmall,
-                    color = palette.textSecondary,
-                  )
-                  TextButton(
-                    onClick = { showCustomOffsetDialog = true },
-                    modifier =
-                      Modifier.minimumInteractiveComponentSize()
-                        .testTag("add_custom_offset_button"),
-                  ) {
-                    Icon(
-                      imageVector = Icons.Rounded.Add,
-                      contentDescription = null,
-                      tint = palette.primaryAccent,
-                      modifier = Modifier.size(16.dp),
-                    )
-                    Spacer(modifier = Modifier.size(4.dp))
-                    Text("Add custom", color = palette.primaryAccent)
-                  }
-                }
-
-                GlassSurface(level = GlassLevel.CARD, shape = RoundedCornerShape(16.dp)) {
-                  Column(modifier = Modifier.fillMaxWidth()) {
-                    state.offsets.forEachIndexed { index, offset ->
-                      val isCustom = offset.isCustomOffset()
-                      val label = OffsetCalculator.labelFor(offset, effectiveTime)
-                      val isAlarm = offset.deliveryChannel == DeliveryChannel.ALARM
-
-                      Row(
-                        modifier =
-                          Modifier.fillMaxWidth()
-                            .clickable {
-                              viewModel.onOffsetEnabledChanged(index, !offset.isEnabled)
-                            }
-                            .minimumInteractiveComponentSize()
-                            .padding(start = 14.dp, end = 6.dp, top = 8.dp, bottom = 8.dp)
-                            .testTag("offset_row_$index"),
-                        verticalAlignment = Alignment.CenterVertically,
-                      ) {
-                        AnimatedCheckmark(
-                          checked = offset.isEnabled,
-                          size = 22.dp,
-                        )
-
-                        Spacer(modifier = Modifier.width(12.dp))
-
-                        Column(modifier = Modifier.weight(1f).padding(end = 6.dp)) {
-                          Text(
-                            text = label,
-                            style = MaterialTheme.typography.bodyLarge,
-                            color =
-                              if (offset.isEnabled) palette.textPrimary
-                              else palette.textSecondary,
-                          )
-                          if (offset.isFallback8Am()) {
-                            Text(
-                              text = "Only fires if no earlier alert ran",
-                              style = MaterialTheme.typography.bodySmall,
-                              color = palette.textSecondary,
-                            )
-                          }
-                        }
-
-                        // Single clean Alarm/Notify icon toggle (>= 48dp touch target)
-                        IconButton(
-                          onClick = { viewModel.onOffsetChannelToggled(index) },
-                          modifier =
-                            Modifier.minimumInteractiveComponentSize()
-                              .testTag("offset_channel_toggle_$index"),
-                        ) {
-                          Icon(
-                            imageVector =
-                              if (isAlarm) Icons.Outlined.Alarm
-                              else Icons.Outlined.NotificationsNone,
-                            contentDescription =
-                              if (isAlarm) strings.alarmLabel else strings.notifyLabel,
-                            tint = if (isAlarm) palette.primaryAccent else palette.textSecondary,
-                            modifier = Modifier.size(20.dp),
-                          )
-                        }
-
-                        // Delete icon shown for custom alerts only
-                        if (isCustom) {
-                          IconButton(
-                            onClick = { viewModel.onRemoveOffset(index) },
-                            modifier =
-                              Modifier.minimumInteractiveComponentSize()
-                                .testTag("offset_remove_$index"),
-                          ) {
-                            Icon(
-                              imageVector = Icons.Rounded.Close,
-                              contentDescription = "Remove custom alert",
-                              tint = palette.textSecondary,
-                              modifier = Modifier.size(17.dp),
-                            )
-                          }
-                        }
-                      }
-                      if (index < state.offsets.lastIndex) {
-                        Box(
-                          modifier =
-                            Modifier.fillMaxWidth()
-                              .padding(horizontal = 16.dp)
-                              .height(1.dp)
-                              .background(palette.glassBorderBottom)
-                        )
-                      }
-                    }
-                  }
-                }
-              }
+              // Reusable When to remind you checklist
+              WhenToRemindYouEditor(
+                offsets = state.offsets,
+                effectiveTime = effectiveTime,
+                defaultDate = state.date,
+                defaultChannel = state.prefs.defaultDeliveryChannel,
+                onOffsetsChanged = viewModel::onOffsetsUpdated,
+                testTagPrefix = "offset",
+              )
 
               // Notes field inside Advanced
               GlassSurface(level = GlassLevel.CARD, shape = RoundedCornerShape(16.dp)) {
@@ -1351,22 +1306,6 @@ fun ReminderEditorSheetContent(
     )
   }
 
-  if (showCustomOffsetDialog) {
-    AddCustomOffsetDialog(
-      defaultDate = state.date,
-      defaultChannel = state.prefs.defaultDeliveryChannel,
-      onAddRelative = { type, value, channel ->
-        viewModel.onAddCustomRelativeOffset(type, value, channel)
-        showCustomOffsetDialog = false
-      },
-      onAddExact = { date, time, channel ->
-        viewModel.onAddCustomExactOffset(date, time, channel)
-        showCustomOffsetDialog = false
-      },
-      onDismiss = { showCustomOffsetDialog = false },
-    )
-  }
-
   if (showDeleteConfirm) {
     Dialog(onDismissRequest = { showDeleteConfirm = false }) {
       GlassSurface(
@@ -1430,228 +1369,6 @@ fun ReminderEditorSheetContent(
     SendWishBottomSheet(
       reminder = wishReminder,
       onDismiss = { showSendWishDialog = false },
-    )
-  }
-}
-
-@Composable
-private fun AddCustomOffsetDialog(
-  defaultDate: IstDate,
-  defaultChannel: DeliveryChannel,
-  onAddRelative: (OffsetType, Int, DeliveryChannel) -> Unit,
-  onAddExact: (IstDate, IstTime, DeliveryChannel) -> Unit,
-  onDismiss: () -> Unit,
-) {
-  val palette = LocalRemindlyPalette.current
-  var isExactMode by remember { mutableStateOf(false) }
-  var relativeAmountText by remember { mutableStateOf("30") }
-  var relativeUnit by remember { mutableStateOf(OffsetType.MINUTES_BEFORE) }
-  var exactDate by remember { mutableStateOf(defaultDate) }
-  var exactTime by remember { mutableStateOf(IstTime(9, 0)) }
-  var channel by remember { mutableStateOf(defaultChannel) }
-
-  var pickExactDate by remember { mutableStateOf(false) }
-  var pickExactTime by remember { mutableStateOf(false) }
-
-  Dialog(onDismissRequest = onDismiss) {
-    GlassSurface(
-      level = GlassLevel.DIALOG,
-      shape = RoundedCornerShape(24.dp),
-    ) {
-      Column(
-        modifier = Modifier.fillMaxWidth().padding(20.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp),
-      ) {
-        Text(
-          text = "Add custom reminder",
-          style = MaterialTheme.typography.titleLarge,
-          color = palette.textPrimary,
-        )
-
-        // Before vs Exact segmented bar
-        Row(
-          modifier =
-            Modifier.fillMaxWidth()
-              .clip(RoundedCornerShape(12.dp))
-              .background(palette.cardGlassBase.copy(alpha = if (palette.isDark) 0.14f else 0.55f))
-              .border(1.dp, palette.glassBorderBottom, RoundedCornerShape(12.dp))
-              .padding(4.dp),
-          horizontalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
-          listOf(false to "Before", true to "Exact date").forEach { (exact, title) ->
-            val selected = isExactMode == exact
-            Box(
-              modifier =
-                Modifier.weight(1f)
-                  .clip(RoundedCornerShape(12.dp))
-                  .background(if (selected) palette.primaryAccent else Color.Transparent)
-                  .clickable { isExactMode = exact }
-                  .padding(vertical = 8.dp),
-              contentAlignment = Alignment.Center,
-            ) {
-              Text(
-                text = title,
-                style = MaterialTheme.typography.labelLarge,
-                color = if (selected) palette.onPrimaryAccent else palette.textPrimary,
-              )
-            }
-          }
-        }
-
-        AnimatedContent(
-          targetState = isExactMode,
-          transitionSpec = { fadeIn(tween(150)) togetherWith fadeOut(tween(120)) },
-          label = "custom_offset_mode",
-        ) { exactMode ->
-          if (!exactMode) {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-              GlassSurface(level = GlassLevel.CARD, shape = RoundedCornerShape(12.dp)) {
-                Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp)) {
-                  Text(
-                    text = "AMOUNT",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = palette.textSecondary,
-                  )
-                  BasicTextField(
-                    value = relativeAmountText,
-                    onValueChange = { input ->
-                      relativeAmountText = input.filter { it.isDigit() }.take(4)
-                    },
-                    singleLine = true,
-                    textStyle =
-                      MaterialTheme.typography.titleLarge.tabular().copy(color = palette.textPrimary),
-                    cursorBrush = SolidColor(palette.primaryAccent),
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                    modifier = Modifier.fillMaxWidth().padding(top = 4.dp).testTag("custom_offset_amount"),
-                  )
-                }
-              }
-
-              Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-              ) {
-                listOf(
-                  OffsetType.MINUTES_BEFORE to "Minutes",
-                  OffsetType.HOURS_BEFORE to "Hours",
-                  OffsetType.DAYS_BEFORE to "Days",
-                ).forEach { (unitType, label) ->
-                  val selected = relativeUnit == unitType
-                  Box(
-                    modifier =
-                      Modifier.weight(1f)
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(
-                          if (selected) palette.primaryAccent.copy(alpha = 0.18f)
-                          else palette.cardGlassBase.copy(alpha = if (palette.isDark) 0.10f else 0.50f)
-                        )
-                        .border(
-                          1.dp,
-                          if (selected) palette.primaryAccent else palette.glassBorderBottom,
-                          RoundedCornerShape(12.dp),
-                        )
-                        .clickable { relativeUnit = unitType }
-                        .padding(vertical = 8.dp),
-                    contentAlignment = Alignment.Center,
-                  ) {
-                    Text(
-                      text = label,
-                      style = MaterialTheme.typography.labelMedium,
-                      color = if (selected) palette.primaryAccent else palette.textPrimary,
-                    )
-                  }
-                }
-              }
-            }
-          } else {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-              GlassPillButton(
-                text = "Date: ${exactDate.formatShort()}",
-                isPrimary = false,
-                onClick = { pickExactDate = true },
-                modifier = Modifier.fillMaxWidth(),
-              )
-              GlassPillButton(
-                text = "Time: ${exactTime.format12Hour()}",
-                isPrimary = false,
-                onClick = { pickExactTime = true },
-                modifier = Modifier.fillMaxWidth(),
-              )
-            }
-          }
-        }
-
-        // Notify vs Alarm segmented bar
-        Row(
-          modifier =
-            Modifier.fillMaxWidth()
-              .clip(RoundedCornerShape(12.dp))
-              .background(palette.cardGlassBase.copy(alpha = if (palette.isDark) 0.14f else 0.55f))
-              .border(1.dp, palette.glassBorderBottom, RoundedCornerShape(12.dp))
-              .padding(4.dp),
-          horizontalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
-          listOf(DeliveryChannel.NOTIFICATION to "Notify", DeliveryChannel.ALARM to "Alarm").forEach { (ch, label) ->
-            val selected = channel == ch
-            Box(
-              modifier =
-                Modifier.weight(1f)
-                  .clip(RoundedCornerShape(12.dp))
-                  .background(if (selected) palette.primaryAccent else Color.Transparent)
-                  .clickable { channel = ch }
-                  .padding(vertical = 8.dp),
-              contentAlignment = Alignment.Center,
-            ) {
-              Text(
-                text = label,
-                style = MaterialTheme.typography.labelLarge,
-                color = if (selected) palette.onPrimaryAccent else palette.textPrimary,
-              )
-            }
-          }
-        }
-
-        Row(
-          modifier = Modifier.fillMaxWidth(),
-          horizontalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-          GlassPillButton(
-            text = "Cancel",
-            isPrimary = false,
-            onClick = onDismiss,
-            modifier = Modifier.weight(1f),
-          )
-          GlassPillButton(
-            text = "Add",
-            isPrimary = true,
-            onClick = {
-              if (isExactMode) {
-                onAddExact(exactDate, exactTime, channel)
-              } else {
-                val amount = relativeAmountText.toIntOrNull()?.coerceAtLeast(1) ?: 10
-                onAddRelative(relativeUnit, amount, channel)
-              }
-            },
-            modifier = Modifier.weight(1f),
-          )
-        }
-      }
-    }
-  }
-
-  if (pickExactDate) {
-    IstDatePickerDialog(
-      initialDate = exactDate,
-      onDateSelected = { exactDate = it },
-      onDismiss = { pickExactDate = false },
-    )
-  }
-
-  if (pickExactTime) {
-    IstTimePickerDialog(
-      initialTime = exactTime,
-      onTimeSelected = { exactTime = it },
-      onDismiss = { pickExactTime = false },
     )
   }
 }

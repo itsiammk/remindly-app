@@ -9,6 +9,7 @@ import com.example.domain.model.DeliveryChannel
 import com.example.domain.model.OffsetType
 import com.example.domain.model.Reminder
 import com.example.domain.model.ReminderCategory
+import com.example.domain.model.ReminderGroup
 import com.example.domain.model.ReminderOffset
 import com.example.domain.model.RepeatRuleType
 import com.example.domain.model.UserPreferences
@@ -19,6 +20,7 @@ import com.example.domain.time.OffsetCalculator
 import com.example.domain.time.PlannedOffsetFire
 import com.example.domain.time.RecurrenceCalculator
 import com.example.domain.usecase.SaveReminderUseCase
+import com.example.ui.components.ensureStandardChecklistPresent
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -35,6 +37,8 @@ data class ReminderEditorUiState(
   val titleError: String? = null,
   val note: String = "",
   val category: ReminderCategory = ReminderCategory.BIRTHDAY,
+  val groupId: Long? = null,
+  val groups: List<ReminderGroup> = emptyList(),
   val date: IstDate = IstDate.today(),
   val hasCustomDate: Boolean = false,
   val yearKnown: Boolean = false,
@@ -111,6 +115,7 @@ class ReminderEditorViewModel(
   init {
     viewModelScope.launch {
       val prefs = preferencesRepository.currentPreferences()
+      val groups = reminderRepository.getGroupsOnce()
       val defaultIstTime = IstTime(prefs.defaultHour, prefs.defaultMinute)
 
       if (reminderId != null && reminderId > 0L) {
@@ -130,6 +135,8 @@ class ReminderEditorViewModel(
               title = existing.title,
               note = existing.note,
               category = existing.category,
+              groupId = existing.groupId,
+              groups = groups,
               date = anchorDate,
               hasCustomDate = true,
               yearKnown = existing.yearKnown,
@@ -165,6 +172,7 @@ class ReminderEditorViewModel(
           isEditMode = false,
           isLoading = false,
           category = ReminderCategory.BIRTHDAY,
+          groups = groups,
           date = startDate,
           hasCustomDate = initialDate != null,
           yearKnown = false,
@@ -175,6 +183,11 @@ class ReminderEditorViewModel(
           offsets = initialOffsets,
           prefs = prefs,
         )
+    }
+    viewModelScope.launch {
+      reminderRepository.groups.collect { latestGroups ->
+        _uiState.update { it.copy(groups = latestGroups) }
+      }
     }
   }
 
@@ -283,6 +296,24 @@ class ReminderEditorViewModel(
 
   fun onNoteChanged(value: String) {
     _uiState.update { it.copy(note = value) }
+  }
+
+  fun onGroupSelected(groupId: Long?) {
+    _uiState.update { current ->
+      val nextGroupId = if (current.groupId == groupId) null else groupId
+      val group = nextGroupId?.let { id -> current.groups.firstOrNull { it.id == id } }
+      val nextOffsets =
+        if (group != null && group.offsets.isNotEmpty() && !current.userCustomizedOffsets) {
+          ensureStandardChecklistPresent(group.offsets, current.prefs.defaultDeliveryChannel)
+        } else {
+          current.offsets
+        }
+      current.copy(groupId = nextGroupId, offsets = nextOffsets)
+    }
+  }
+
+  fun onOffsetsUpdated(offsets: List<ReminderOffset>) {
+    _uiState.update { it.copy(offsets = offsets, userCustomizedOffsets = true) }
   }
 
   fun onCategorySelected(category: ReminderCategory) {
@@ -581,6 +612,7 @@ class ReminderEditorViewModel(
             title = state.title.trim(),
             note = state.note.trim(),
             category = state.category,
+            groupId = state.groupId,
             anchorYear = state.date.year,
             anchorMonth = state.date.month,
             anchorDay = state.date.day,
@@ -600,6 +632,7 @@ class ReminderEditorViewModel(
             title = state.title.trim(),
             note = state.note.trim(),
             category = state.category,
+            groupId = state.groupId,
             anchorYear = state.date.year,
             anchorMonth = state.date.month,
             anchorDay = state.date.day,

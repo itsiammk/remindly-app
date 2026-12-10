@@ -53,6 +53,8 @@ import androidx.compose.material.icons.outlined.CardGiftcard
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.Contacts
 import androidx.compose.material.icons.outlined.DeleteOutline
+import androidx.compose.material.icons.outlined.FolderOpen
+import androidx.compose.material.icons.outlined.NotificationsActive
 import androidx.compose.material.icons.outlined.PauseCircle
 import androidx.compose.material.icons.outlined.PlaylistAdd
 import androidx.compose.material.icons.outlined.Settings
@@ -108,12 +110,18 @@ import com.example.alarm.PermissionAndOemHelper
 import com.example.domain.model.Reminder
 import com.example.domain.model.ReminderBucket
 import com.example.domain.model.ReminderCategory
+import com.example.domain.model.ReminderGroup
 import com.example.domain.model.ReminderSortOption
 import com.example.domain.time.IstDate
 import com.example.domain.time.IstTime
 import com.example.domain.time.RecurrenceCalculator
+import com.example.ui.components.AssignToGroupDialog
+import com.example.ui.components.BulkEditOffsetsDialog
+import com.example.ui.components.CreateEditGroupDialog
+import com.example.ui.components.GroupColorPreset
 import com.example.ui.components.IstDatePickerDialog
 import com.example.ui.components.IstTimePickerDialog
+import com.example.ui.components.ManageGroupsDialog
 import com.example.ui.components.ReminderAvatar
 import com.example.ui.components.ReminderCard
 import com.example.ui.components.SendWishBottomSheet
@@ -159,6 +167,8 @@ fun HomeScreen(
   val listState = rememberLazyListState()
   val filterChipRowState = rememberLazyListState()
 
+  val groupChipRowState = rememberLazyListState()
+
   var showSortMenu by remember { mutableStateOf(false) }
   var permissionsOk by remember { mutableStateOf(true) }
   var moveDateTarget by remember { mutableStateOf<Reminder?>(null) }
@@ -167,10 +177,18 @@ fun HomeScreen(
   var wishTarget by remember { mutableStateOf<Reminder?>(null) }
   var wishAllTargets by remember { mutableStateOf<List<Reminder>?>(null) }
   var selectedIds by remember { mutableStateOf<Set<Long>>(emptySet()) }
+  var explicitSelectionMode by remember { mutableStateOf(false) }
+  var showBulkOffsetsDialog by remember { mutableStateOf(false) }
+  var showAssignGroupDialog by remember { mutableStateOf(false) }
+  var showManageGroupsDialog by remember { mutableStateOf(false) }
+  var showGroupEditorDialog by remember { mutableStateOf(false) }
+  var editingGroupTarget by remember { mutableStateOf<ReminderGroup?>(null) }
+  var groupPreselectedMemberIds by remember { mutableStateOf<Set<Long>?>(null) }
 
-  val isSelectionMode = selectedIds.isNotEmpty()
+  val isSelectionMode = explicitSelectionMode || selectedIds.isNotEmpty()
   BackHandler(enabled = isSelectionMode) {
     selectedIds = emptySet()
+    explicitSelectionMode = false
   }
 
   LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
@@ -271,6 +289,24 @@ fun HomeScreen(
             duration = SnackbarDuration.Short,
           )
         }
+        is HomeEvent.BulkAlertsUpdated -> {
+          snackbarHostState.showSnackbar(
+            message = strings.bulkAlertsUpdatedSnackbar(event.count),
+            duration = SnackbarDuration.Short,
+          )
+        }
+        is HomeEvent.AddedToGroup -> {
+          snackbarHostState.showSnackbar(
+            message = strings.groupAddedMembersSnackbar(event.count, event.groupName),
+            duration = SnackbarDuration.Short,
+          )
+        }
+        is HomeEvent.GroupSaved -> {
+          snackbarHostState.showSnackbar(
+            message = strings.groupSavedSnackbar(event.name),
+            duration = SnackbarDuration.Short,
+          )
+        }
       }
     }
   }
@@ -348,7 +384,10 @@ fun HomeScreen(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
               ) {
                 IconButton(
-                  onClick = { selectedIds = emptySet() },
+                  onClick = {
+                    selectedIds = emptySet()
+                    explicitSelectionMode = false
+                  },
                   modifier = Modifier.minimumInteractiveComponentSize(),
                 ) {
                   Icon(
@@ -367,7 +406,7 @@ fun HomeScreen(
               IconButton(
                 onClick = {
                   val allIds = allReadyItems.map { it.id }.toSet()
-                  selectedIds = if (selectedIds.size == allIds.size) emptySet() else allIds
+                  selectedIds = if (selectedIds.size == allIds.size && allIds.isNotEmpty()) emptySet() else allIds
                 },
                 modifier = Modifier.minimumInteractiveComponentSize(),
               ) {
@@ -431,8 +470,39 @@ fun HomeScreen(
               verticalAlignment = Alignment.CenterVertically,
               horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
+              if (ready != null && ready.totalCount > 0) {
+                GlassSurface(
+                  level = GlassLevel.CARD,
+                  shape = RoundedCornerShape(RemindlyTokens.Radius.sm),
+                  onClick = { explicitSelectionMode = true },
+                  modifier = Modifier.heightIn(min = 42.dp).testTag("home_select_button"),
+                ) {
+                  Row(
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 9.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                  ) {
+                    Icon(
+                      imageVector = Icons.Outlined.CheckCircle,
+                      contentDescription = null,
+                      tint = palette.primaryAccent,
+                      modifier = Modifier.size(16.dp),
+                    )
+                    Text(
+                      text = strings.selectLabel,
+                      style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                      color = palette.textPrimary,
+                      maxLines = 1,
+                    )
+                  }
+                }
+              }
+
               Box {
-                val filterActive = ready?.selectedCategory != null || ready?.sortOption != ReminderSortOption.SOONEST
+                val filterActive =
+                  ready?.selectedCategory != null ||
+                    ready?.selectedGroupId != null ||
+                    ready?.sortOption != ReminderSortOption.SOONEST
                 GlassSurface(
                   level = if (filterActive) GlassLevel.BAR else GlassLevel.CARD,
                   shape = RoundedCornerShape(RemindlyTokens.Radius.sm),
@@ -486,7 +556,10 @@ fun HomeScreen(
                       },
                     )
                   }
-                  if (ready?.selectedCategory != null || !ready?.searchQuery.isNullOrEmpty()) {
+                  if (ready?.selectedCategory != null ||
+                    ready?.selectedGroupId != null ||
+                    !ready?.searchQuery.isNullOrEmpty()
+                  ) {
                     DropdownMenuItem(
                       text = { Text(strings.clearFilters, color = palette.primaryAccent) },
                       onClick = {
@@ -607,6 +680,87 @@ fun HomeScreen(
           }
         }
 
+        // Scrollable Groups Strip (Office, College, School, + New group, Manage)
+        if (ready != null && (ready.totalCount > 0 || ready.groups.isNotEmpty())) {
+          val selectedGroupChipIdx =
+            if (ready.selectedGroupId == null) 0
+            else (ready.groups.indexOfFirst { it.id == ready.selectedGroupId } + 1).coerceAtLeast(0)
+          FadingSnapChipLazyRow(
+            selectedIndex = selectedGroupChipIdx,
+            listState = groupChipRowState,
+            modifier = Modifier.fillMaxWidth().padding(bottom = RemindlyTokens.Spacing.xs),
+            contentPadding =
+              PaddingValues(start = RemindlyTokens.Spacing.xl, end = RemindlyTokens.Spacing.xxxl),
+            horizontalArrangement = Arrangement.spacedBy(RemindlyTokens.Spacing.sm),
+          ) {
+            if (ready.groups.isNotEmpty()) {
+              item(key = "group_all") {
+                GlassFilterPill(
+                  label = strings.allGroupsLabel,
+                  icon = Icons.Outlined.FolderOpen,
+                  selected = ready.selectedGroupId == null,
+                  onClick = { viewModel.onGroupSelected(null) },
+                  modifier = Modifier.testTag("group_chip_all"),
+                )
+              }
+            }
+            itemsIndexed(ready.groups, key = { _, grp -> "group_${grp.id}" }) { _, group ->
+              val isSelected = ready.selectedGroupId == group.id
+              val groupColor = GroupColorPreset.colorForKey(group.colorKey)
+              val memberCount = ready.memberCountByGroupId[group.id] ?: 0
+              GlassSurface(
+                level = if (isSelected) GlassLevel.BAR else GlassLevel.CARD,
+                shape = RoundedCornerShape(RemindlyTokens.Radius.chip),
+                tintOverlay = if (isSelected) groupColor else null,
+                accentBorder =
+                  if (isSelected) groupColor.copy(alpha = 0.7f)
+                  else groupColor.copy(alpha = 0.28f),
+                onClick = { viewModel.onGroupSelected(group.id) },
+                modifier = Modifier.height(34.dp).testTag("group_chip_${group.id}"),
+              ) {
+                Row(
+                  modifier = Modifier.padding(horizontal = 11.dp, vertical = 5.dp),
+                  verticalAlignment = Alignment.CenterVertically,
+                  horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                  Box(
+                    modifier = Modifier.size(8.dp).clip(CircleShape).background(groupColor),
+                  )
+                  Text(
+                    text = "${group.name} · $memberCount",
+                    style = MaterialTheme.typography.labelMedium.tabular(),
+                    color = if (isSelected) palette.textPrimary else palette.textSecondary,
+                    maxLines = 1,
+                  )
+                }
+              }
+            }
+            item(key = "group_new") {
+              GlassFilterPill(
+                label = strings.newGroupLabel,
+                icon = Icons.Rounded.Add,
+                selected = false,
+                onClick = {
+                  editingGroupTarget = null
+                  groupPreselectedMemberIds = null
+                  showGroupEditorDialog = true
+                },
+                modifier = Modifier.height(34.dp).testTag("home_new_group_chip"),
+              )
+            }
+            if (ready.groups.isNotEmpty()) {
+              item(key = "group_manage") {
+                GlassFilterPill(
+                  label = strings.manageGroupsLabel,
+                  selected = false,
+                  onClick = { showManageGroupsDialog = true },
+                  modifier = Modifier.height(34.dp).testTag("home_manage_groups_chip"),
+                )
+              }
+            }
+          }
+        }
+
         // Subtle Reliability Banner
         if (!permissionsOk && ready != null && ready.totalCount > 0) {
           GlassSurface(
@@ -650,7 +804,9 @@ fun HomeScreen(
           is HomeUiState.Ready -> {
             if (uiState.sections.isEmpty()) {
               val hasActiveFilters =
-                uiState.searchQuery.isNotBlank() || uiState.selectedCategory != null
+                uiState.searchQuery.isNotBlank() ||
+                  uiState.selectedCategory != null ||
+                  uiState.selectedGroupId != null
               HomeEmptyState(
                 hasActiveFilters = hasActiveFilters,
                 onAddReminder = onAddReminder,
@@ -663,7 +819,8 @@ fun HomeScreen(
                 activeHero != null &&
                   !isSelectionMode &&
                   uiState.searchQuery.isBlank() &&
-                  uiState.selectedCategory == null
+                  uiState.selectedCategory == null &&
+                  uiState.selectedGroupId == null
 
               val listSections =
                 remember(uiState.sections, showHero, activeHero?.id) {
@@ -677,6 +834,8 @@ fun HomeScreen(
                     }
                   }
                 }
+
+              val groupsById = remember(uiState.groups) { uiState.groups.associateBy { it.id } }
 
               LazyColumn(
                 state = listState,
@@ -735,12 +894,15 @@ fun HomeScreen(
                     key = { "reminder_${it.id}" },
                   ) { reminder ->
                     val isSelected = reminder.id in selectedIds
+                    val itemGroup = reminder.groupId?.let { groupsById[it] }
                     ReminderCard(
                       reminder = reminder,
                       bucket = section.bucket,
                       nowMillis = uiState.nowMillis,
                       isSelectionMode = isSelectionMode,
                       isSelected = isSelected,
+                      groupName = itemGroup?.name,
+                      groupColor = itemGroup?.let { GroupColorPreset.colorForKey(it.colorKey) },
                       onClick = {
                         if (isSelectionMode) {
                           selectedIds =
@@ -773,65 +935,139 @@ fun HomeScreen(
         visible = isSelectionMode && ready != null,
         enter = fadeIn(tween(RemindlyTokens.Motion.PRESS_DURATION_MS)),
         exit = fadeOut(tween(RemindlyTokens.Motion.PRESS_DURATION_MS)),
-        modifier = Modifier.align(Alignment.BottomCenter).padding(horizontal = 20.dp, vertical = 96.dp),
+        modifier = Modifier.align(Alignment.BottomCenter).padding(horizontal = 16.dp, vertical = 96.dp),
       ) {
-        val chosenItems = allReadyItems.filter { it.id in selectedIds }
+        val allPool = ready?.allReminders.orEmpty()
+        val chosenItems = allPool.filter { it.id in selectedIds }
         GlassSurface(
-          level = GlassLevel.BAR,
-          shape = RoundedCornerShape(RemindlyTokens.Radius.chip),
-          modifier = Modifier.widthIn(max = 460.dp).fillMaxWidth(),
+          level = GlassLevel.DIALOG,
+          shape = RoundedCornerShape(RemindlyTokens.Radius.card),
+          tintOverlay = palette.primaryAccent,
+          accentBorder = palette.primaryAccent.copy(alpha = 0.45f),
+          modifier = Modifier.widthIn(max = 520.dp).fillMaxWidth().testTag("home_bulk_action_bar"),
         ) {
-          Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
-            horizontalArrangement = Arrangement.SpaceEvenly,
-            verticalAlignment = Alignment.CenterVertically,
-          ) {
-            TextButton(
-              onClick = {
-                chosenItems.forEach { viewModel.markDone(it) }
-                selectedIds = emptySet()
-              },
-              modifier = Modifier.minimumInteractiveComponentSize(),
+          if (chosenItems.isEmpty()) {
+            Box(
+              modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp),
+              contentAlignment = Alignment.Center,
             ) {
-              Icon(
-                imageVector = Icons.Outlined.CheckCircle,
-                contentDescription = null,
-                tint = palette.successColor,
-                modifier = Modifier.size(18.dp),
+              Text(
+                text = strings.selectedCountLabel(0) + " • Tap people below to edit alerts or assign a group",
+                style = MaterialTheme.typography.bodySmall,
+                color = palette.textSecondary,
+                textAlign = TextAlign.Center,
               )
-              Spacer(modifier = Modifier.width(6.dp))
-              Text(strings.done, color = palette.textPrimary)
             }
-
-            TextButton(
-              onClick = {
-                chosenItems.forEach { viewModel.togglePause(it) }
-                selectedIds = emptySet()
-              },
-              modifier = Modifier.minimumInteractiveComponentSize(),
+          } else {
+            Column(
+              modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 6.dp),
+              verticalArrangement = Arrangement.spacedBy(2.dp),
             ) {
-              Icon(
-                imageVector = Icons.Outlined.PauseCircle,
-                contentDescription = null,
-                tint = palette.primaryAccent,
-                modifier = Modifier.size(18.dp),
-              )
-              Spacer(modifier = Modifier.width(6.dp))
-              Text(strings.pause, color = palette.textPrimary)
-            }
+              Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceEvenly,
+                verticalAlignment = Alignment.CenterVertically,
+              ) {
+                TextButton(
+                  onClick = { showBulkOffsetsDialog = true },
+                  modifier = Modifier.minimumInteractiveComponentSize().testTag("bulk_edit_alerts_button"),
+                ) {
+                  Icon(
+                    imageVector = Icons.Outlined.NotificationsActive,
+                    contentDescription = null,
+                    tint = palette.primaryAccent,
+                    modifier = Modifier.size(18.dp),
+                  )
+                  Spacer(modifier = Modifier.width(6.dp))
+                  Text(
+                    text = strings.bulkEditAlertsLabel,
+                    color = palette.primaryAccent,
+                    fontWeight = FontWeight.SemiBold,
+                  )
+                }
 
-            TextButton(
-              onClick = { deleteConfirmTargets = chosenItems },
-              modifier = Modifier.minimumInteractiveComponentSize().testTag("bulk_delete_selected_button"),
-            ) {
-              Icon(
-                imageVector = Icons.Outlined.DeleteOutline,
-                contentDescription = null,
-                tint = palette.dangerColor,
-                modifier = Modifier.size(18.dp),
+                TextButton(
+                  onClick = { showAssignGroupDialog = true },
+                  modifier = Modifier.minimumInteractiveComponentSize().testTag("bulk_add_to_group_button"),
+                ) {
+                  Icon(
+                    imageVector = Icons.Outlined.FolderOpen,
+                    contentDescription = null,
+                    tint = palette.primaryAccent,
+                    modifier = Modifier.size(18.dp),
+                  )
+                  Spacer(modifier = Modifier.width(6.dp))
+                  Text(
+                    text = strings.addToGroupLabel,
+                    color = palette.primaryAccent,
+                    fontWeight = FontWeight.SemiBold,
+                  )
+                }
+              }
+
+              Box(
+                modifier =
+                  Modifier.fillMaxWidth()
+                    .padding(horizontal = 10.dp)
+                    .height(0.75.dp)
+                    .background(palette.glassBorderBottom),
               )
-              Spacer(modifier = Modifier.width(6.dp))
-              Text(strings.delete, color = palette.dangerColor)
+
+              Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceEvenly,
+                verticalAlignment = Alignment.CenterVertically,
+              ) {
+                TextButton(
+                  onClick = {
+                    chosenItems.forEach { viewModel.markDone(it) }
+                    selectedIds = emptySet()
+                    explicitSelectionMode = false
+                  },
+                  modifier = Modifier.minimumInteractiveComponentSize(),
+                ) {
+                  Icon(
+                    imageVector = Icons.Outlined.CheckCircle,
+                    contentDescription = null,
+                    tint = palette.successColor,
+                    modifier = Modifier.size(18.dp),
+                  )
+                  Spacer(modifier = Modifier.width(6.dp))
+                  Text(strings.done, color = palette.textPrimary)
+                }
+
+                TextButton(
+                  onClick = {
+                    chosenItems.forEach { viewModel.togglePause(it) }
+                    selectedIds = emptySet()
+                    explicitSelectionMode = false
+                  },
+                  modifier = Modifier.minimumInteractiveComponentSize(),
+                ) {
+                  Icon(
+                    imageVector = Icons.Outlined.PauseCircle,
+                    contentDescription = null,
+                    tint = palette.primaryAccent,
+                    modifier = Modifier.size(18.dp),
+                  )
+                  Spacer(modifier = Modifier.width(6.dp))
+                  Text(strings.pause, color = palette.textPrimary)
+                }
+
+                TextButton(
+                  onClick = { deleteConfirmTargets = chosenItems },
+                  modifier = Modifier.minimumInteractiveComponentSize().testTag("bulk_delete_selected_button"),
+                ) {
+                  Icon(
+                    imageVector = Icons.Outlined.DeleteOutline,
+                    contentDescription = null,
+                    tint = palette.dangerColor,
+                    modifier = Modifier.size(18.dp),
+                  )
+                  Spacer(modifier = Modifier.width(6.dp))
+                  Text(strings.delete, color = palette.dangerColor)
+                }
+              }
             }
           }
         }
@@ -916,6 +1152,7 @@ fun HomeScreen(
               onClick = {
                 pendingDeletes.forEach { viewModel.deleteReminder(it) }
                 selectedIds = emptySet()
+                explicitSelectionMode = false
                 deleteConfirmTargets = null
               },
               modifier = Modifier.weight(1f).testTag("confirm_delete_confirm"),
@@ -1020,6 +1257,102 @@ fun HomeScreen(
         }
       }
     }
+  }
+
+  val dialogReady = state as? HomeUiState.Ready
+  if (showBulkOffsetsDialog && dialogReady != null) {
+    val selectedList = dialogReady.allReminders.filter { it.id in selectedIds }
+    if (selectedList.isNotEmpty()) {
+      BulkEditOffsetsDialog(
+        selectedReminders = selectedList,
+        preferences = dialogReady.preferences,
+        onApply = { updatedOffsets ->
+          viewModel.bulkUpdateOffsets(selectedList.map { it.id }, updatedOffsets)
+          showBulkOffsetsDialog = false
+          selectedIds = emptySet()
+          explicitSelectionMode = false
+        },
+        onDismiss = { showBulkOffsetsDialog = false },
+      )
+    } else {
+      showBulkOffsetsDialog = false
+    }
+  }
+
+  if (showAssignGroupDialog && dialogReady != null) {
+    val selectedList = dialogReady.allReminders.filter { it.id in selectedIds }
+    if (selectedList.isNotEmpty()) {
+      AssignToGroupDialog(
+        selectedReminders = selectedList,
+        groups = dialogReady.groups,
+        memberCountByGroupId = dialogReady.memberCountByGroupId,
+        onAssignToGroup = { group, applyOffsets ->
+          viewModel.assignRemindersToGroup(selectedList.map { it.id }, group, applyOffsets)
+          showAssignGroupDialog = false
+          selectedIds = emptySet()
+          explicitSelectionMode = false
+        },
+        onRemoveFromGroup = {
+          viewModel.removeRemindersFromGroup(selectedList.map { it.id })
+          showAssignGroupDialog = false
+          selectedIds = emptySet()
+          explicitSelectionMode = false
+        },
+        onCreateNewGroupForSelected = {
+          showAssignGroupDialog = false
+          editingGroupTarget = null
+          groupPreselectedMemberIds = selectedIds
+          showGroupEditorDialog = true
+        },
+        onDismiss = { showAssignGroupDialog = false },
+      )
+    } else {
+      showAssignGroupDialog = false
+    }
+  }
+
+  if (showManageGroupsDialog && dialogReady != null) {
+    ManageGroupsDialog(
+      groups = dialogReady.groups,
+      memberCountByGroupId = dialogReady.memberCountByGroupId,
+      onCreateGroup = {
+        showManageGroupsDialog = false
+        editingGroupTarget = null
+        groupPreselectedMemberIds = null
+        showGroupEditorDialog = true
+      },
+      onEditGroup = { group ->
+        showManageGroupsDialog = false
+        editingGroupTarget = group
+        groupPreselectedMemberIds = null
+        showGroupEditorDialog = true
+      },
+      onDeleteGroup = viewModel::deleteGroup,
+      onDismiss = { showManageGroupsDialog = false },
+    )
+  }
+
+  if (showGroupEditorDialog && dialogReady != null) {
+    CreateEditGroupDialog(
+      initialGroup = editingGroupTarget,
+      allReminders = dialogReady.allReminders,
+      groups = dialogReady.groups,
+      preferences = dialogReady.preferences,
+      preselectedMemberIds = groupPreselectedMemberIds,
+      onSave = { group, memberIds, applyOffsetsToMembers ->
+        viewModel.saveGroup(group, memberIds, applyOffsetsToMembers)
+        showGroupEditorDialog = false
+        editingGroupTarget = null
+        groupPreselectedMemberIds = null
+        selectedIds = emptySet()
+        explicitSelectionMode = false
+      },
+      onDismiss = {
+        showGroupEditorDialog = false
+        editingGroupTarget = null
+        groupPreselectedMemberIds = null
+      },
+    )
   }
 }
 

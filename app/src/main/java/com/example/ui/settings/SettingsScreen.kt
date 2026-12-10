@@ -12,6 +12,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -44,6 +45,7 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.Alarm
 import androidx.compose.material.icons.outlined.DeleteOutline
+import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.FolderZip
 import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.ImportExport
@@ -204,15 +206,25 @@ fun SettingsScreen(
     onDispose { soundPlayer.stop() }
   }
 
+  var previewTitle by rememberSaveable { mutableStateOf("Ananya's Birthday") }
+  var previewNote by rememberSaveable { mutableStateOf("Order dark chocolate cake") }
+  var previewCategoryName by rememberSaveable { mutableStateOf(ReminderCategory.BIRTHDAY.name) }
+  var isEditingPreview by rememberSaveable { mutableStateOf(false) }
+  val previewCategory =
+    remember(previewCategoryName) {
+      ReminderCategory.entries.firstOrNull { it.name == previewCategoryName }
+        ?: ReminderCategory.BIRTHDAY
+    }
+
   val nowMillis = remember { System.currentTimeMillis() }
   val previewReminder =
-    remember(prefs.defaultHour, prefs.defaultMinute) {
+    remember(previewTitle, previewNote, previewCategory, prefs.defaultHour, prefs.defaultMinute) {
       val today = IstDate.today(nowMillis)
       Reminder(
         id = 999L,
-        title = "Ananya's Birthday",
-        note = "Order dark chocolate cake",
-        category = ReminderCategory.BIRTHDAY,
+        title = previewTitle.ifBlank { "Ananya's Birthday" },
+        note = previewNote,
+        category = previewCategory,
         anchorYear = today.year - 24,
         anchorMonth = today.month,
         anchorDay = today.day,
@@ -260,7 +272,7 @@ fun SettingsScreen(
           )
         }
 
-        // Single Sticky Live Preview Card pinned at the top
+        // Single Sticky Editable Live Preview Card pinned at the top
         GlassSurface(
           level = GlassLevel.BAR,
           shape = RoundedCornerShape(RemindlyTokens.Radius.md),
@@ -278,28 +290,164 @@ fun SettingsScreen(
               horizontalArrangement = Arrangement.SpaceBetween,
               verticalAlignment = Alignment.CenterVertically,
             ) {
-              Text(
-                text = strings.themePreviewTitle.uppercase(),
-                style = MaterialTheme.typography.labelSmall.copy(
-                  fontFamily = activeFontFamily,
-                  fontWeight = FontWeight.Bold,
-                ),
-                color = palette.primaryAccent,
-              )
-              Text(
-                text = "${prefs.themeMode.label} • ${prefs.fontFamily.label} • ${prefs.displaySize.label}",
-                style = MaterialTheme.typography.labelSmall.copy(fontFamily = activeFontFamily),
-                color = palette.textSecondary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-              )
+              Column(modifier = Modifier.weight(1f).padding(end = 6.dp)) {
+                Text(
+                  text = strings.themePreviewTitle.uppercase(),
+                  style = MaterialTheme.typography.labelSmall.copy(
+                    fontFamily = activeFontFamily,
+                    fontWeight = FontWeight.Bold,
+                  ),
+                  color = palette.primaryAccent,
+                )
+                Text(
+                  text = "${prefs.themeMode.label} • ${prefs.fontFamily.label} • ${prefs.displaySize.label}",
+                  style = MaterialTheme.typography.labelSmall.copy(fontFamily = activeFontFamily),
+                  color = palette.textSecondary,
+                  maxLines = 1,
+                  overflow = TextOverflow.Ellipsis,
+                )
+              }
+
+              Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+              ) {
+                val isCustomPreview =
+                  previewTitle != "Ananya's Birthday" ||
+                    previewNote != "Order dark chocolate cake" ||
+                    previewCategory != ReminderCategory.BIRTHDAY
+                if (isEditingPreview && isCustomPreview) {
+                  Text(
+                    text = strings.previewResetLabel,
+                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                    color = palette.textSecondary,
+                    modifier =
+                      Modifier.clip(RoundedCornerShape(8.dp))
+                        .clickable {
+                          previewTitle = "Ananya's Birthday"
+                          previewNote = "Order dark chocolate cake"
+                          previewCategoryName = ReminderCategory.BIRTHDAY.name
+                        }
+                        .padding(horizontal = 8.dp, vertical = 5.dp)
+                        .testTag("settings_reset_preview_button"),
+                  )
+                }
+
+                Box(
+                  modifier =
+                    Modifier.clip(RoundedCornerShape(10.dp))
+                      .background(
+                        if (isEditingPreview) palette.primaryAccent
+                        else palette.primaryAccent.copy(alpha = 0.14f)
+                      )
+                      .clickable { isEditingPreview = !isEditingPreview }
+                      .padding(horizontal = 10.dp, vertical = 5.dp)
+                      .testTag("settings_edit_preview_button"),
+                ) {
+                  Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                  ) {
+                    Icon(
+                      imageVector = if (isEditingPreview) Icons.Rounded.Check else Icons.Outlined.Edit,
+                      contentDescription = strings.editPreviewLabel,
+                      tint = if (isEditingPreview) palette.onPrimaryAccent else palette.primaryAccent,
+                      modifier = Modifier.size(13.dp),
+                    )
+                    Text(
+                      text = if (isEditingPreview) strings.done else strings.editPreviewLabel,
+                      style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                      color = if (isEditingPreview) palette.onPrimaryAccent else palette.primaryAccent,
+                    )
+                  }
+                }
+              }
+            }
+
+            AnimatedVisibility(
+              visible = isEditingPreview,
+              enter = fadeIn(tween(150)) + expandVertically(tween(180)),
+              exit = fadeOut(tween(120)) + shrinkVertically(tween(160)),
+            ) {
+              Column(
+                modifier =
+                  Modifier.fillMaxWidth()
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(palette.cardSolidFallback)
+                    .border(1.dp, palette.primaryAccent.copy(alpha = 0.35f), RoundedCornerShape(12.dp))
+                    .padding(10.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+              ) {
+                Text(
+                  text = strings.previewNameLabel.uppercase(),
+                  style = MaterialTheme.typography.labelSmall,
+                  color = palette.textSecondary,
+                )
+                BasicTextField(
+                  value = previewTitle,
+                  onValueChange = { previewTitle = it },
+                  singleLine = true,
+                  textStyle = MaterialTheme.typography.titleSmall.copy(
+                    fontFamily = activeFontFamily,
+                    color = palette.textPrimary,
+                  ),
+                  cursorBrush = SolidColor(palette.primaryAccent),
+                  modifier = Modifier.fillMaxWidth().testTag("settings_preview_title_input"),
+                )
+                GlassDivider()
+                Text(
+                  text = strings.previewNoteLabel.uppercase(),
+                  style = MaterialTheme.typography.labelSmall,
+                  color = palette.textSecondary,
+                )
+                BasicTextField(
+                  value = previewNote,
+                  onValueChange = { previewNote = it },
+                  singleLine = true,
+                  textStyle = MaterialTheme.typography.bodySmall.copy(
+                    fontFamily = activeFontFamily,
+                    color = palette.textPrimary,
+                  ),
+                  cursorBrush = SolidColor(palette.primaryAccent),
+                  modifier = Modifier.fillMaxWidth().testTag("settings_preview_note_input"),
+                )
+                Row(
+                  modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                  horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                  ReminderCategory.entries.forEach { cat ->
+                    val selected = previewCategory == cat
+                    Box(
+                      modifier =
+                        Modifier.clip(RoundedCornerShape(10.dp))
+                          .background(
+                            if (selected) palette.primaryAccent.copy(alpha = 0.18f)
+                            else palette.background.copy(alpha = 0.45f)
+                          )
+                          .border(
+                            1.dp,
+                            if (selected) palette.primaryAccent else palette.glassBorderBottom,
+                            RoundedCornerShape(10.dp),
+                          )
+                          .clickable { previewCategoryName = cat.name }
+                          .padding(horizontal = 9.dp, vertical = 4.dp),
+                    ) {
+                      Text(
+                        text = strings.categoryName(cat),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (selected) palette.primaryAccent else palette.textSecondary,
+                      )
+                    }
+                  }
+                }
+              }
             }
 
             ReminderCard(
               reminder = previewReminder,
               bucket = ReminderBucket.TODAY,
               nowMillis = nowMillis,
-              onClick = {},
+              onClick = { isEditingPreview = !isEditingPreview },
               onMarkDone = {},
               onTogglePause = {},
               onDelete = {},
@@ -307,7 +455,7 @@ fun SettingsScreen(
             )
 
             Text(
-              text = strings.liveFontPreviewSample,
+              text = "${previewReminder.title} • ${strings.liveFontPreviewSample}",
               style =
                 MaterialTheme.typography.labelMedium.copy(
                   fontFamily = activeFontFamily,

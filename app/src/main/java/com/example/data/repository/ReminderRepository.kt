@@ -6,11 +6,13 @@ import com.example.data.local.ReminderDao
 import com.example.data.local.ReminderOccurrenceOverrideEntity
 import com.example.data.local.toDomain
 import com.example.data.local.toEntity
+import com.example.data.local.toGroupOffsetEntity
 import com.example.data.preferences.PreferencesRepository
 import com.example.domain.model.DeliveryChannel
 import com.example.domain.model.HistoryEventType
 import com.example.domain.model.Reminder
 import com.example.domain.model.ReminderBucket
+import com.example.domain.model.ReminderGroup
 import com.example.domain.model.ReminderHistoryEntry
 import com.example.domain.model.ReminderOffset
 import com.example.domain.model.RepeatRuleType
@@ -53,6 +55,15 @@ class ReminderRepository(
 
   val historyEntries: Flow<List<ReminderHistoryEntry>> =
     reminderDao.observeHistory().map { list -> list.map { it.toDomain() } }
+
+  val groups: Flow<List<ReminderGroup>> =
+    reminderDao.observeGroups().map { list -> list.map { it.toDomain() } }
+
+  suspend fun getGroupsOnce(): List<ReminderGroup> =
+    reminderDao.getGroupsOnce().map { it.toDomain() }
+
+  suspend fun getGroupById(id: Long): ReminderGroup? =
+    reminderDao.getGroupById(id)?.toDomain()
 
   fun observeReminder(id: Long): Flow<Reminder?> =
     reminderDao.observeReminderById(id).map { it?.toDomain() }
@@ -745,5 +756,140 @@ class ReminderRepository(
       onRemindersChanged()
     }
     return rolledCount
+  }
+
+  /**
+   * Updates ONLY the "When to remind you" [newOffsets] for [reminderIds].
+   * Strictly preserves title, DOB/anchor date, yearKnown, time, repeatRule, note, and groupId.
+   */
+  suspend fun bulkUpdateReminderOffsets(
+    reminderIds: Collection<Long>,
+    newOffsets: List<ReminderOffset>,
+    nowMillis: Long = System.currentTimeMillis(),
+  ): Int {
+    val cleanIds = reminderIds.distinct()
+    if (cleanIds.isEmpty()) return 0
+
+    val prefs = preferencesRepository.currentPreferences()
+    val sanitizedOffsets =
+      OffsetCalculator.deduplicateOffsets(
+        newOffsets.filter { it.isEnabled || !it.isCustomOffset() }
+      )
+
+    var updatedCount = 0
+    for (id in cleanIds) {
+      val existing = reminderDao.getReminderById(id)?.toDomain() ?: continue
+      reminderDao.replaceOffsetsForReminder(
+        reminderId = id,
+        offsets = sanitizedOffsets.map { it.toEntity(id) },
+        updatedAtMillis = nowMillis,
+      )
+      val refreshed = reminderDao.getReminderById(id)?.toDomain()
+      if (refreshed != null && refreshed.isActive && !refreshed.isCompleted && !refreshed.isDeleted) {
+        scheduler.scheduleReminder(refreshed, prefs.defaultHour, prefs.defaultMinute, nowMillis)
+      }
+      updatedCount++
+    }
+
+    if (updatedCount > 0) {
+      onRemindersChanged()
+    }
+    return updatedCount
+  }
+
+  /**
+   * Creates or updates a group along with its "When to remind you" offsets.
+   * Optionally updates member assignments (`selectedMemberIds`) and propagates the group's
+   * offsets to members (strictly preserving each member's DOB, name, time, repeat, and notes).
+   */
+  suspend fun saveGroup(
+    group: ReminderGroup,
+    selectedMemberIds: Set<Long>? = null,
+    applyOffsetsToMembers: Boolean = true,
+    nowMillis: Long = System.currentTimeMillis(),
+  ): Long {
+    val cleanName = group.name.trim()
+    val sanitizedOffsets =
+      OffsetCalculator.deduplicateOffsets(
+        group.offsets.filter { it.isEnabled || !it.isCustomOffset() }
+      )
+    val prepared =
+      group.copy(
+        name = cleanName,
+        offsets = sanitizedOffsets,
+        createdAtMillis = if (group.id == 0L) nowMillis else group.createdAtMillis,
+        updatedAtMillis = nowMillis,
+      )
+
+    val savedGroupId =
+      reminderDao.upsertGroupWithOffsets(
+        group = prepared.toEntity(),
+        offsets = sanitizedOffsets.map { it.toGroupOffsetEntity(prepared.id) },
+      )
+
+    val existingMembers = reminderDao.getRemindersByGroupIdOnce(savedGroupId).map { it.reminder.id }.toSet()
+    val finalMemberIds: Set<Long> =
+      if (selectedMemberIds != null) {
+        val toUnassign = (existingMembers - selectedMemberIds).toList()
+        if (toUnassign.isNotEmpty()) {
+          reminderDao.updateGroupIdForReminders(toUnassign, null, nowMillis)
+        }
+        val toAssign = (selectedMemberIds - existingMembers).toList()
+        if (toAssign.isNotEmpty()) {
+          reminderDao.updateGroupIdForReminders(toAssign, savedGroupId, nowMillis)
+        }
+        selectedMemberIds
+      } else {
+        existingMembers
+      }
+
+    if (applyOffsetsToMembers && finalMemberIds.isNotEmpty()) {
+      bulkUpdateReminderOffsets(
+        reminderIds = finalMemberIds,
+        newOffsets = sanitizedOffsets,
+        nowMillis = nowMillis,
+      )
+    } else {
+      onRemindersChanged()
+    }
+
+    return savedGroupId
+  }
+
+  suspend fun assignRemindersToGroup(
+    reminderIds: Collection<Long>,
+    groupId: Long?,
+    applyGroupOffsets: Boolean = true,
+    nowMillis: Long = System.currentTimeMillis(),
+  ): Int {
+    val cleanIds = reminderIds.distinct()
+    if (cleanIds.isEmpty()) return 0
+
+    cleanIds.chunked(500).forEach { chunk ->
+      reminderDao.updateGroupIdForReminders(chunk, groupId, nowMillis)
+    }
+
+    if (groupId != null && applyGroupOffsets) {
+      val group = getGroupById(groupId)
+      if (group != null && group.offsets.isNotEmpty()) {
+        bulkUpdateReminderOffsets(
+          reminderIds = cleanIds,
+          newOffsets = group.offsets,
+          nowMillis = nowMillis,
+        )
+        return cleanIds.size
+      }
+    }
+
+    onRemindersChanged()
+    return cleanIds.size
+  }
+
+  suspend fun deleteGroup(
+    groupId: Long,
+    nowMillis: Long = System.currentTimeMillis(),
+  ) {
+    reminderDao.deleteGroupAndUnassign(groupId, nowMillis)
+    onRemindersChanged()
   }
 }

@@ -29,6 +29,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
@@ -36,6 +37,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Alarm
 import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material.icons.outlined.ContentPaste
+import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material.icons.outlined.NotificationsNone
 import androidx.compose.material.icons.outlined.Repeat
@@ -78,6 +80,8 @@ import com.example.domain.time.BulkLineOutcome
 import com.example.domain.time.IstDate
 import com.example.domain.time.IstTime
 import com.example.domain.time.RecurrenceCalculator
+import com.example.ui.components.BirthdayMonthDayPickerDialog
+import com.example.ui.components.GroupColorPreset
 import com.example.ui.components.IstDatePickerDialog
 import com.example.ui.components.IstTimePickerDialog
 import com.example.ui.components.categoryIcon
@@ -456,10 +460,76 @@ fun BulkReminderSheetContent(
                   }
                 }
               }
+
+              if (state.groups.isNotEmpty()) {
+                val grpIdx =
+                  if (state.selectedGroupId == null) 0
+                  else (state.groups.indexOfFirst { it.id == state.selectedGroupId } + 1).coerceAtLeast(0)
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                  Text(
+                    text = strings.groupOptionalFieldLabel.uppercase(),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = palette.textSecondary,
+                  )
+                  FadingSnapChipLazyRow(
+                    selectedIndex = grpIdx,
+                    contentPadding = PaddingValues(end = 24.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                  ) {
+                    item(key = "bulk_group_none") {
+                      val selected = state.selectedGroupId == null
+                      GlassSurface(
+                        level = if (selected) GlassLevel.BAR else GlassLevel.CARD,
+                        shape = RoundedCornerShape(12.dp),
+                        tintOverlay = if (selected) palette.primaryAccent else null,
+                        accentBorder = if (selected) palette.primaryAccent.copy(alpha = 0.55f) else null,
+                        onClick = { viewModel.onBatchGroupSelected(null) },
+                      ) {
+                        Text(
+                          text = strings.groupNoneLabel,
+                          style = MaterialTheme.typography.labelMedium,
+                          color = if (selected) palette.primaryAccent else palette.textSecondary,
+                          maxLines = 1,
+                          modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                        )
+                      }
+                    }
+                    items(state.groups, key = { it.id }) { grp ->
+                      val selected = state.selectedGroupId == grp.id
+                      val grpColor = GroupColorPreset.colorForKey(grp.colorKey)
+                      GlassSurface(
+                        level = if (selected) GlassLevel.BAR else GlassLevel.CARD,
+                        shape = RoundedCornerShape(12.dp),
+                        tintOverlay = if (selected) grpColor else null,
+                        accentBorder =
+                          if (selected) grpColor.copy(alpha = 0.65f) else grpColor.copy(alpha = 0.28f),
+                        onClick = { viewModel.onBatchGroupSelected(grp.id) },
+                        modifier = Modifier.testTag("bulk_batch_group_${grp.id}"),
+                      ) {
+                        Row(
+                          modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                          verticalAlignment = Alignment.CenterVertically,
+                          horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                          Box(
+                            modifier = Modifier.size(8.dp).clip(CircleShape).background(grpColor),
+                          )
+                          Text(
+                            text = grp.name,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = if (selected) palette.textPrimary else palette.textSecondary,
+                            maxLines = 1,
+                          )
+                        }
+                      }
+                    }
+                  }
+                }
+              }
             }
           }
 
-          // Live Preview List (parsed valid cards + inline-editable invalid lines + duplicate skip/include toggle)
+          // Live Preview List (inline-editable parsed valid cards + inline-editable invalid lines + duplicate toggle)
           val analysis = state.analysis
           AnimatedVisibility(visible = analysis.lines.isNotEmpty()) {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -499,6 +569,17 @@ fun BulkReminderSheetContent(
                           defaultTime = state.batchDefaults.defaultTime,
                           nowMillis = nowMillis,
                           onToggleDuplicateInclude = { viewModel.toggleDuplicateInclude(entry.lineIndex) },
+                          onUpdateValidEntry = { newTitle, newDate, yearKnown ->
+                            viewModel.updateValidEntryInline(
+                              lineIndex = entry.lineIndex,
+                              newTitle = newTitle,
+                              newDate = newDate,
+                              yearKnown = yearKnown,
+                              hasExplicitTime = outcome.draft.hasExplicitTime,
+                              time = outcome.draft.time,
+                            )
+                          },
+                          onRemoveLine = { viewModel.removeLineInline(entry.lineIndex) },
                         )
                       }
                     }
@@ -762,6 +843,8 @@ private fun BulkValidPreviewCard(
   defaultTime: IstTime,
   nowMillis: Long,
   onToggleDuplicateInclude: () -> Unit,
+  onUpdateValidEntry: (newTitle: String, newDate: IstDate, yearKnown: Boolean) -> Unit,
+  onRemoveLine: () -> Unit,
 ) {
   val palette = LocalRemindlyPalette.current
   val strings = LocalStrings.current
@@ -769,6 +852,12 @@ private fun BulkValidPreviewCard(
   val style = categoryStyle(draft.category)
   val isDuplicate = outcome.duplicateReason != null
   val willSkip = isDuplicate && !forceIncludeDuplicate
+
+  var isEditing by remember(entry.lineIndex) { mutableStateOf(false) }
+  var editTitle by remember(entry.lineIndex, draft.title) { mutableStateOf(draft.title) }
+  var editDate by remember(entry.lineIndex, draft.date) { mutableStateOf(draft.date) }
+  var editYearKnown by remember(entry.lineIndex, draft.yearKnown) { mutableStateOf(draft.yearKnown) }
+  var showEditDatePicker by remember { mutableStateOf(false) }
 
   val reminderSample =
     remember(draft, defaultTime, nowMillis) {
@@ -785,127 +874,250 @@ private fun BulkValidPreviewCard(
   val milestone = RecurrenceCalculator.milestoneLabel(reminderSample)
   val dateText =
     if (draft.yearKnown) draft.date.formatShort() else draft.date.formatDayMonth()
+  val editDateText =
+    if (editYearKnown) editDate.formatShort() else editDate.formatDayMonth()
 
   GlassSurface(
     level = GlassLevel.CARD,
     shape = RoundedCornerShape(16.dp),
     tintOverlay =
       when {
+        isEditing -> palette.primaryAccent
         willSkip -> null
         else -> palette.successColor
       },
     accentBorder =
       when {
+        isEditing -> palette.primaryAccent.copy(alpha = 0.60f)
         willSkip -> palette.textSecondary.copy(alpha = 0.35f)
         else -> palette.successColor.copy(alpha = 0.52f)
       },
     modifier = Modifier.fillMaxWidth().testTag("bulk_preview_row_${entry.lineIndex}"),
   ) {
-    Row(
+    Column(
       modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
-      verticalAlignment = Alignment.CenterVertically,
-      horizontalArrangement = Arrangement.spacedBy(10.dp),
+      verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-      Box(
-        modifier =
-          Modifier.size(32.dp)
-            .clip(RoundedCornerShape(12.dp))
-            .background(
-              if (willSkip) palette.textSecondary.copy(alpha = 0.14f)
-              else palette.successColor.copy(alpha = 0.16f),
-            ),
-        contentAlignment = Alignment.Center,
+      Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
       ) {
-        Icon(
-          imageVector = if (willSkip) Icons.Rounded.Close else style.icon,
-          contentDescription = null,
-          tint = if (willSkip) palette.textSecondary else palette.successColor,
-          modifier = Modifier.size(16.dp),
-        )
-      }
-
-      Column(
-        modifier = Modifier.weight(1f),
-        verticalArrangement = Arrangement.spacedBy(4.dp),
-      ) {
-        Text(
-          text = draft.title,
-          style = MaterialTheme.typography.titleMedium,
-          color = if (willSkip) palette.textSecondary else palette.textPrimary,
-          softWrap = true,
-        )
-
-        FlowRow(
-          horizontalArrangement = Arrangement.spacedBy(6.dp),
-          verticalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
-          PreviewMetaPill(
-            text = dateText,
-            fg = palette.textPrimary,
-            bg = palette.cardGlassBase.copy(alpha = if (palette.isDark) 0.14f else 0.65f),
-          )
-          if (milestone != null) {
-            PreviewMetaPill(
-              text = milestone,
-              fg = palette.primaryAccent,
-              bg = palette.primaryAccent.copy(alpha = 0.14f),
-            )
-          }
-          if (draft.hasExplicitTime) {
-            PreviewMetaPill(
-              text = draft.time.format12Hour(),
-              fg = palette.textSecondary,
-              bg = palette.cardGlassBase.copy(alpha = if (palette.isDark) 0.10f else 0.50f),
-            )
-          }
-          if (outcome.duplicateReason != null) {
-            val dupLabel =
-              when (outcome.duplicateReason) {
-                BulkDuplicateReason.ALREADY_SAVED -> strings.alreadyExists
-                BulkDuplicateReason.DUPLICATE_IN_LIST -> strings.duplicateInList
-              }
-            PreviewMetaPill(
-              text = "${strings.bulkDuplicateStatus} • $dupLabel",
-              fg = palette.textSecondary,
-              bg = palette.textSecondary.copy(alpha = 0.16f),
-            )
-          } else {
-            PreviewMetaPill(
-              text = strings.bulkValidStatus,
-              fg = palette.successColor,
-              bg = palette.successColor.copy(alpha = 0.16f),
-            )
-          }
-        }
-      }
-
-      if (isDuplicate) {
         Box(
           modifier =
-            Modifier.clip(RoundedCornerShape(12.dp))
+            Modifier.size(32.dp)
+              .clip(RoundedCornerShape(12.dp))
               .background(
-                if (forceIncludeDuplicate) palette.primaryAccent.copy(alpha = 0.16f)
-                else palette.cardGlassBase.copy(alpha = if (palette.isDark) 0.14f else 0.55f)
-              )
-              .border(
-                1.dp,
-                if (forceIncludeDuplicate) palette.primaryAccent
-                else palette.glassBorderBottom,
-                RoundedCornerShape(12.dp),
-              )
-              .clickable(onClick = onToggleDuplicateInclude)
-              .minimumInteractiveComponentSize()
-              .padding(horizontal = 10.dp, vertical = 6.dp)
-              .testTag("bulk_dup_toggle_${entry.lineIndex}"),
+                if (willSkip) palette.textSecondary.copy(alpha = 0.14f)
+                else palette.successColor.copy(alpha = 0.16f),
+              ),
           contentAlignment = Alignment.Center,
         ) {
+          Icon(
+            imageVector = if (willSkip) Icons.Rounded.Close else style.icon,
+            contentDescription = null,
+            tint = if (willSkip) palette.textSecondary else palette.successColor,
+            modifier = Modifier.size(16.dp),
+          )
+        }
+
+        Column(
+          modifier = Modifier.weight(1f),
+          verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
           Text(
-            text = if (forceIncludeDuplicate) strings.includeAnyway else strings.skippedLabel,
-            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-            color = if (forceIncludeDuplicate) palette.primaryAccent else palette.textSecondary,
+            text = draft.title,
+            style = MaterialTheme.typography.titleMedium,
+            color = if (willSkip) palette.textSecondary else palette.textPrimary,
+            softWrap = true,
+          )
+
+          FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+          ) {
+            PreviewMetaPill(
+              text = dateText,
+              fg = palette.textPrimary,
+              bg = palette.cardGlassBase.copy(alpha = if (palette.isDark) 0.14f else 0.65f),
+            )
+            if (milestone != null) {
+              PreviewMetaPill(
+                text = milestone,
+                fg = palette.primaryAccent,
+                bg = palette.primaryAccent.copy(alpha = 0.14f),
+              )
+            }
+            if (draft.hasExplicitTime) {
+              PreviewMetaPill(
+                text = draft.time.format12Hour(),
+                fg = palette.textSecondary,
+                bg = palette.cardGlassBase.copy(alpha = if (palette.isDark) 0.10f else 0.50f),
+              )
+            }
+            if (outcome.duplicateReason != null) {
+              val dupLabel =
+                when (outcome.duplicateReason) {
+                  BulkDuplicateReason.ALREADY_SAVED -> strings.alreadyExists
+                  BulkDuplicateReason.DUPLICATE_IN_LIST -> strings.duplicateInList
+                }
+              PreviewMetaPill(
+                text = "${strings.bulkDuplicateStatus} • $dupLabel",
+                fg = palette.textSecondary,
+                bg = palette.textSecondary.copy(alpha = 0.16f),
+              )
+            } else {
+              PreviewMetaPill(
+                text = strings.bulkValidStatus,
+                fg = palette.successColor,
+                bg = palette.successColor.copy(alpha = 0.16f),
+              )
+            }
+          }
+        }
+
+        if (isDuplicate) {
+          Box(
+            modifier =
+              Modifier.clip(RoundedCornerShape(12.dp))
+                .background(
+                  if (forceIncludeDuplicate) palette.primaryAccent.copy(alpha = 0.16f)
+                  else palette.cardGlassBase.copy(alpha = if (palette.isDark) 0.14f else 0.55f)
+                )
+                .border(
+                  1.dp,
+                  if (forceIncludeDuplicate) palette.primaryAccent
+                  else palette.glassBorderBottom,
+                  RoundedCornerShape(12.dp),
+                )
+                .clickable(onClick = onToggleDuplicateInclude)
+                .minimumInteractiveComponentSize()
+                .padding(horizontal = 10.dp, vertical = 6.dp)
+                .testTag("bulk_dup_toggle_${entry.lineIndex}"),
+            contentAlignment = Alignment.Center,
+          ) {
+            Text(
+              text = if (forceIncludeDuplicate) strings.includeAnyway else strings.skippedLabel,
+              style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+              color = if (forceIncludeDuplicate) palette.primaryAccent else palette.textSecondary,
+            )
+          }
+        }
+
+        IconButton(
+          onClick = {
+            if (isEditing) {
+              isEditing = false
+            } else {
+              editTitle = draft.title
+              editDate = draft.date
+              editYearKnown = draft.yearKnown
+              isEditing = true
+            }
+          },
+          modifier = Modifier.minimumInteractiveComponentSize().size(36.dp).testTag("bulk_preview_edit_${entry.lineIndex}"),
+        ) {
+          Icon(
+            imageVector = if (isEditing) Icons.Rounded.Close else Icons.Outlined.Edit,
+            contentDescription = strings.editEntryLabel,
+            tint = if (isEditing) palette.primaryAccent else palette.textSecondary,
+            modifier = Modifier.size(16.dp),
+          )
+        }
+
+        IconButton(
+          onClick = onRemoveLine,
+          modifier = Modifier.minimumInteractiveComponentSize().size(36.dp).testTag("bulk_preview_remove_${entry.lineIndex}"),
+        ) {
+          Icon(
+            imageVector = Icons.Rounded.Close,
+            contentDescription = "Remove entry",
+            tint = palette.textSecondary,
+            modifier = Modifier.size(16.dp),
           )
         }
       }
+
+      AnimatedVisibility(visible = isEditing) {
+        Column(
+          modifier =
+            Modifier.fillMaxWidth()
+              .clip(RoundedCornerShape(12.dp))
+              .background(palette.background.copy(alpha = 0.55f))
+              .border(1.dp, palette.primaryAccent.copy(alpha = 0.35f), RoundedCornerShape(12.dp))
+              .padding(10.dp),
+          verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+          BasicTextField(
+            value = editTitle,
+            onValueChange = { editTitle = it },
+            singleLine = true,
+            textStyle = MaterialTheme.typography.bodyLarge.copy(color = palette.textPrimary),
+            cursorBrush = SolidColor(palette.primaryAccent),
+            modifier = Modifier.fillMaxWidth().testTag("bulk_preview_title_input_${entry.lineIndex}"),
+          )
+
+          Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+          ) {
+            CompactRowChip(
+              icon = Icons.Outlined.CalendarMonth,
+              text = editDateText,
+              highlighted = true,
+              onClick = { showEditDatePicker = true },
+            )
+
+            TextButton(
+              onClick = {
+                val trimmed = editTitle.trim()
+                if (trimmed.isNotEmpty()) {
+                  onUpdateValidEntry(trimmed, editDate, editYearKnown)
+                  isEditing = false
+                }
+              },
+              modifier = Modifier.minimumInteractiveComponentSize().testTag("bulk_preview_save_${entry.lineIndex}"),
+            ) {
+              Icon(
+                imageVector = Icons.Rounded.Check,
+                contentDescription = strings.done,
+                tint = palette.primaryAccent,
+                modifier = Modifier.size(16.dp),
+              )
+              Spacer(modifier = Modifier.width(4.dp))
+              Text(strings.done, color = palette.primaryAccent)
+            }
+          }
+        }
+      }
+    }
+  }
+
+  if (showEditDatePicker) {
+    if (draft.category == ReminderCategory.BIRTHDAY) {
+      BirthdayMonthDayPickerDialog(
+        initialMonth = editDate.month,
+        initialDay = editDate.day,
+        initialYearKnown = editYearKnown,
+        initialYear = editDate.year,
+        onSelected = { m, d, yk, y ->
+          val safeY = y.coerceIn(1900, 2100)
+          val maxD = if (yk) IstDate.lastDayOfMonth(safeY, m) else IstDate.lastDayOfMonth(2024, m)
+          editDate = IstDate(safeY, m, d.coerceIn(1, maxD))
+          editYearKnown = yk
+        },
+        onDismiss = { showEditDatePicker = false },
+      )
+    } else {
+      IstDatePickerDialog(
+        initialDate = editDate,
+        onDateSelected = {
+          editDate = it
+          editYearKnown = true
+        },
+        onDismiss = { showEditDatePicker = false },
+      )
     }
   }
 }

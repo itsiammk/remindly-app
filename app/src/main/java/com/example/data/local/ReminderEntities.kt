@@ -11,6 +11,7 @@ import com.example.domain.model.HistoryEventType
 import com.example.domain.model.OffsetType
 import com.example.domain.model.Reminder
 import com.example.domain.model.ReminderCategory
+import com.example.domain.model.ReminderGroup
 import com.example.domain.model.ReminderHistoryEntry
 import com.example.domain.model.ReminderOffset
 import com.example.domain.model.RepeatRuleType
@@ -20,6 +21,7 @@ import com.example.domain.model.RepeatRuleType
   indices = [
     Index(value = ["uuid"], unique = true),
     Index(value = ["isDeleted", "isCompleted", "nextOccurrenceEpochMillis"]),
+    Index(value = ["groupId"]),
   ],
 )
 data class ReminderEntity(
@@ -45,10 +47,54 @@ data class ReminderEntity(
   val activeOverrideOriginalEpochMillis: Long? = null,
   val lastFiredOffsetForOccurrenceMillis: Long? = null,
   val wishedForYear: Int? = null,
+  val groupId: Long? = null,
   val isDeleted: Boolean,
   val deletedAtMillis: Long?,
   val createdAtMillis: Long,
   val updatedAtMillis: Long,
+)
+
+@Entity(
+  tableName = "reminder_groups",
+  indices = [Index(value = ["name"])],
+)
+data class ReminderGroupEntity(
+  @PrimaryKey(autoGenerate = true) val id: Long = 0,
+  val name: String,
+  val colorKey: String,
+  val createdAtMillis: Long,
+  val updatedAtMillis: Long,
+)
+
+@Entity(
+  tableName = "reminder_group_offsets",
+  foreignKeys = [
+    ForeignKey(
+      entity = ReminderGroupEntity::class,
+      parentColumns = ["id"],
+      childColumns = ["groupId"],
+      onDelete = ForeignKey.CASCADE,
+    )
+  ],
+  indices = [Index(value = ["groupId"])],
+)
+data class ReminderGroupOffsetEntity(
+  @PrimaryKey(autoGenerate = true) val id: Long = 0,
+  val groupId: Long,
+  val offsetType: OffsetType,
+  val offsetValue: Int,
+  val exactEpochMillis: Long?,
+  val deliveryChannel: DeliveryChannel,
+  val isEnabled: Boolean,
+)
+
+data class ReminderGroupWithOffsets(
+  @Embedded val group: ReminderGroupEntity,
+  @Relation(
+    parentColumn = "id",
+    entityColumn = "groupId",
+  )
+  val offsets: List<ReminderGroupOffsetEntity>,
 )
 
 @Entity(
@@ -127,6 +173,7 @@ fun ReminderWithOffsets.toDomain(): Reminder =
     activeOverrideOriginalEpochMillis = reminder.activeOverrideOriginalEpochMillis,
     lastFiredOffsetForOccurrenceMillis = reminder.lastFiredOffsetForOccurrenceMillis,
     wishedForYear = reminder.wishedForYear,
+    groupId = reminder.groupId,
     isDeleted = reminder.isDeleted,
     deletedAtMillis = reminder.deletedAtMillis,
     createdAtMillis = reminder.createdAtMillis,
@@ -169,6 +216,7 @@ fun Reminder.toEntity(): ReminderEntity =
     activeOverrideOriginalEpochMillis = activeOverrideOriginalEpochMillis,
     lastFiredOffsetForOccurrenceMillis = lastFiredOffsetForOccurrenceMillis,
     wishedForYear = wishedForYear,
+    groupId = groupId,
     isDeleted = isDeleted,
     deletedAtMillis = deletedAtMillis,
     createdAtMillis = createdAtMillis,
@@ -179,6 +227,47 @@ fun ReminderOffset.toEntity(parentReminderId: Long): ReminderOffsetEntity =
   ReminderOffsetEntity(
     id = id,
     reminderId = parentReminderId,
+    offsetType = offsetType,
+    offsetValue = offsetValue,
+    exactEpochMillis = exactEpochMillis,
+    deliveryChannel = deliveryChannel,
+    isEnabled = isEnabled,
+  )
+
+fun ReminderGroupWithOffsets.toDomain(): ReminderGroup =
+  ReminderGroup(
+    id = group.id,
+    name = group.name,
+    colorKey = group.colorKey,
+    offsets = offsets.map { it.toDomain() },
+    createdAtMillis = group.createdAtMillis,
+    updatedAtMillis = group.updatedAtMillis,
+  )
+
+fun ReminderGroupOffsetEntity.toDomain(): ReminderOffset =
+  ReminderOffset(
+    id = id,
+    reminderId = groupId,
+    offsetType = offsetType,
+    offsetValue = offsetValue,
+    exactEpochMillis = exactEpochMillis,
+    deliveryChannel = deliveryChannel,
+    isEnabled = isEnabled,
+  )
+
+fun ReminderGroup.toEntity(): ReminderGroupEntity =
+  ReminderGroupEntity(
+    id = id,
+    name = name,
+    colorKey = colorKey,
+    createdAtMillis = createdAtMillis,
+    updatedAtMillis = updatedAtMillis,
+  )
+
+fun ReminderOffset.toGroupOffsetEntity(groupId: Long): ReminderGroupOffsetEntity =
+  ReminderGroupOffsetEntity(
+    id = id,
+    groupId = groupId,
     offsetType = offsetType,
     offsetValue = offsetValue,
     exactEpochMillis = exactEpochMillis,
